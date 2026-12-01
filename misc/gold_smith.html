@@ -357,8 +357,8 @@
         levelDuration: 60,        // 每关基础时间（秒）
         hourglassBonusTime: 20,   // 时间沙漏加成秒数
         minTargetRatio: 0.35,     // 关卡抽样难度下限（占本关矿脉总价值比例）
-        maxTargetRatio: 0.60,     // 关卡抽样难度上限（占本关矿脉总价值比例）
-        historyTargetDiscount: 0.9, // 累计目标中历史目标折扣（为购买道具留出额度）
+        maxTargetRatio: 0.68,     // 关卡抽样难度上限（占本关矿脉总价值比例）
+        historyTargetDiscount: 0.92, // 累计目标中历史目标折扣（为购买道具留出额度）
         hookLengthBase: 42,       // 钩子初始长度
         hookSwingSpeed: 1.75,     // 钩子摆动速度（弧度/秒）
         hookMaxAngle: 1.28,       // 最大摆动角度（弧度）
@@ -371,6 +371,11 @@
         twinClawCount: 2,         // 机械双爪的爪子数（交替发射）
         laserLength: 560,         // 激光瞄准镜射线长度
         tntBlastRadius: 125,      // TNT 爆炸半径
+        radarRadius: 82,          // 以飞行中的爪尖为中心，像素
+        radarHalfAngle: Math.PI / 4, // 前向扇形半角，完整扫描角 90°
+        animalTrail: { samples: 6, interval: 0.075, lifetime: 0.45, opacity: 0.32 },
+        minesweeperRadius: 100,
+        track: { rx: 155, ry: 82, angularSpeed: 1.05, minMice: 2, maxMice: 5 },
 
         // 小猪匀速参数
         pigSpeedMin: 55,
@@ -417,6 +422,16 @@
           priceMax: 480,
           appearChance: 0.72,
           clawMod: true
+        },
+        {
+          id: "radar", name: "雷达探测器",
+          desc: "下一关前向扇形追踪黄金、裸钻，直碰照常抓取；与其他爪子装备互斥",
+          priceMin: 300, priceMax: 680, appearChance: 0.78, detector: true
+        },
+        {
+          id: "minesweeper", name: "扫雷器",
+          desc: "下一关自动吸附范围内的TNT并安全回收；与雷达、多爪互斥",
+          priceMin: 160, priceMax: 420, appearChance: 0.78, detector: true
         },
         {
           id: "bomb",
@@ -616,7 +631,7 @@
     class SeededRNG {
       constructor(seed) { this.state = (seed >>> 0) || 1; }
       next() {
-        let t = (this.state += 0x6D2B79F5);
+        let t = (this.state = (this.state + 0x6D2B79F5) >>> 0);
         t = Math.imul(t ^ (t >>> 15), t | 1);
         t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
@@ -680,6 +695,61 @@
      * 关卡生成器
      * ============================================================================
      */
+    const buffKey = id => id.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
+    const DEFAULT_BUFFS = Object.fromEntries(CONFIG.SHOP_ITEMS.filter(i => i.id !== "bomb").map(i => [buffKey(i.id), false]));
+    const isTreasure = e => e.type === "diamond" || e.type.startsWith("gold_");
+    const isAvailable = e => !e.grabbedBy && !e.destroyed;
+    const sq = n => n * n;
+    const HOOK_Y = CONFIG.HUD_HEIGHT - 22;
+    const RADAR_COS2 = sq(Math.cos(CONFIG.GAME.radarHalfAngle));
+    const MOUSE_DIAMOND_OFFSETS = [[], [[-2, -12]], [[-9, -11], [1, -13]], [[-13, -10], [-4, -14], [5, -10]]];
+    // 就地压缩数组，避免每帧创建新的粒子/文字数组。
+    function retain(array, keep) {
+      let n = 0;
+      for (const item of array) if (keep(item)) array[n++] = item;
+      array.length = n;
+    }
+    // 返回线段首次接触圆的比例，Infinity 表示未命中。
+    function segmentHit(x, y, dx, dy, len2, e) {
+      const ox = e.x - x, oy = e.y - y, r = e.radius + 8;
+      const c = ox * ox + oy * oy - r * r;
+      if (c <= 0) return 0;
+      if (!len2) return Infinity;
+      const b = ox * dx + oy * dy;
+      if (b <= 0) return Infinity;
+      const disc = b * b - len2 * c;
+      if (disc < 0) return Infinity;
+      const t = (b - Math.sqrt(disc)) / len2;
+      return t <= 1 ? t : Infinity;
+    }
+    function makeEntity(type, id, x, y, rng, levelSeed, diamondCount) {
+      const def = CONFIG.ENTITIES[type], isMouse = type === "c57_mouse";
+      const isPig = type === "pig" || type === "pig_diamond";
+      const e = {
+        id, type, x, y, radius: def.radius, weight: def.weight, value: def.value,
+        isMover: isPig || isMouse, isPig, isMouse, dir: rng.next() < 0.5 ? 1 : -1,
+        speed: isPig ? rng.range(CONFIG.GAME.pigSpeedMin, CONFIG.GAME.pigSpeedMax) : 0,
+        vx: 0, ax: 0, accelTimer: 0, diamondCount: 0,
+        animPhase: rng.range(0, Math.PI * 2), rotation: rng.range(-0.35, 0.35),
+        mesh: null, grabbedBy: null, destroyed: false
+      };
+      if (type.startsWith("gold_") || type.startsWith("rock_")) e.mesh = buildConvexPolyMesh(def.radius, levelSeed ^ Math.imul(id, 4099));
+      if (isMouse) {
+        e.diamondCount = diamondCount ?? rng.int(0, def.maxDiamonds);
+        e.weight += e.diamondCount * def.weightPerDiamond;
+        e.vx = e.dir * rng.range(35, 95);
+        e.ax = rng.range(CONFIG.GAME.mouseAccelMin, CONFIG.GAME.mouseAccelMax);
+        e.accelTimer = rng.range(CONFIG.GAME.mouseAccelIntervalMin, CONFIG.GAME.mouseAccelIntervalMax);
+      }
+      return e;
+    }
+    function positionTrackMouse(e, track) {
+      const a = track.phase + e.trackOffset;
+      e.x = track.x + track.rx * Math.cos(a);
+      e.y = track.y + track.ry * Math.sin(a);
+      e.vx = -track.rx * Math.sin(a) * track.omega;
+      e.dir = e.vx >= 0 ? 1 : -1;
+    }
     const LevelGenerator = {
       pickArchetypeKey(level, rng) {
         const keys = Object.keys(CONFIG.LEVEL_GEN.ARCHETYPES);
@@ -700,6 +770,16 @@
         const playHeight = playBottom - playTop;
         const entities = [];
         let nextId = 1;
+        const tr = CONFIG.GAME.track;
+        const track = { x: rng.range(280, 720), y: rng.range(390, 510), rx: tr.rx, ry: tr.ry,
+          phase: rng.range(0, Math.PI * 2), omega: tr.angularSpeed * (rng.next() < 0.5 ? -1 : 1) };
+        const mice = rng.int(tr.minMice, tr.maxMice);
+        for (let i = 0; i < mice; i++) {
+          const e = makeEntity("c57_mouse", nextId++, track.x, track.y, rng, levelSeed, 3);
+          e.trackOffset = i * Math.PI * 2 / mice;
+          positionTrackMouse(e, track);
+          entities.push(e);
+        }
 
         // 分级放置校验：
         // attempt < 45：严格优先保证独立横向跑道，互不干涉
@@ -711,7 +791,13 @@
           const strictLane = attempt < 45;
           const moverMinYGap = attempt < 105 ? 12 : 0;
 
+          // 整条椭圆跑道预留空间，而不只是小鼠的初始位置。
+          const clearance = r + CONFIG.ENTITIES.c57_mouse.radius + pad;
+          const d = Math.hypot((x - track.x) / track.rx, (y - track.y) / track.ry);
+          if (Math.abs(d - 1) * Math.min(track.rx, track.ry) < clearance) return false;
+          if (isMover && attempt < 105 && Math.abs(y - track.y) < track.ry + clearance) return false;
           for (const e of entities) {
+            if (e.trackOffset !== undefined) continue;
             if (strictLane) {
               if (isMover) {
                 if (Math.abs(y - e.y) < r + e.radius + (e.isMover ? 14 : 8)) return false;
@@ -722,7 +808,7 @@
               if (Math.abs(y - e.y) < moverMinYGap) return false;
             }
 
-            if (Math.hypot(x - e.x, y - e.y) < r + e.radius + pad) return false;
+            if (sq(x - e.x) + sq(y - e.y) < sq(r + e.radius + pad)) return false;
           }
           return true;
         };
@@ -760,41 +846,7 @@
               }
 
               if (canPlace(x, y, def.radius, isMover, attempt)) {
-                const id = nextId++;
-                const entity = {
-                  id, type, x, y,
-                  radius: def.radius,
-                  weight: def.weight,
-                  value: def.value,
-                  isMover,
-                  isPig: type === "pig" || type === "pig_diamond",
-                  isMouse: type === "c57_mouse",
-                  dir: rng.next() < 0.5 ? 1 : -1,
-                  speed: (type === "pig" || type === "pig_diamond") ? rng.range(CONFIG.GAME.pigSpeedMin, CONFIG.GAME.pigSpeedMax) : 0,
-                  vx: 0, ax: 0, accelTimer: 0,
-                  diamondCount: 0,
-                  animPhase: rng.range(0, Math.PI * 2),
-                  rotation: rng.range(-0.35, 0.35),
-                  mesh: null,
-                  grabbedBy: null,
-                  destroyed: false
-                };
-
-                // 黄金和石头预生成严格凸包三角剖分网格
-                if (type.startsWith("gold_") || type.startsWith("rock_")) {
-                  entity.mesh = buildConvexPolyMesh(def.radius, levelSeed ^ Math.imul(id, 4099));
-                }
-
-                // C57 小鼠携带 0~3 颗钻石 + 初始有界加速度状态
-                if (entity.isMouse) {
-                  entity.diamondCount = rng.int(0, def.maxDiamonds);
-                  entity.weight = def.weight + entity.diamondCount * def.weightPerDiamond;
-                  entity.vx = entity.dir * rng.range(35, 95);
-                  entity.ax = rng.range(CONFIG.GAME.mouseAccelMin, CONFIG.GAME.mouseAccelMax);
-                  entity.accelTimer = rng.range(CONFIG.GAME.mouseAccelIntervalMin, CONFIG.GAME.mouseAccelIntervalMax);
-                }
-
-                entities.push(entity);
+                entities.push(makeEntity(type, nextId++, x, y, rng, levelSeed));
                 break;
               }
             }
@@ -814,7 +866,7 @@
         const discountedHistory = level === 1 ? 0 : prevTarget * CONFIG.GAME.historyTargetDiscount;
         const targetScore = Math.max(50, Math.round((discountedHistory + currentGainTarget) / 10) * 10);
 
-        return { entities, targetScore, archetypeName: archetype.name };
+        return { entities, track, targetScore, archetypeName: archetype.name };
       },
 
       generateShopStock(levelSeed) {
@@ -850,6 +902,41 @@
      */
     const Renderer = {
       drawWavyDirt(ctx, level) {
+        if (this.dirtLevel !== level || !this.dirtCanvas) {
+          this.dirtCanvas ||= document.createElement("canvas");
+          this.dirtCanvas.width = CONFIG.CANVAS_W;
+          this.dirtCanvas.height = CONFIG.CANVAS_H;
+          this.paintDirt(this.dirtCanvas.getContext("2d"), level);
+          this.dirtLevel = level;
+        }
+        ctx.drawImage(this.dirtCanvas, 0, 0);
+      },
+
+      // 残影复用动物绘图，按品种、钻石数和朝向缓存轻量精灵。
+      drawAnimalTrail(ctx, e, now) {
+        if (!e.trail) return;
+        const cfg = CONFIG.GAME.animalTrail;
+        this.trailSprites ||= new Map();
+        ctx.save();
+        for (let i = 0; i < e.trailCount; i++) {
+          const p = e.trail[(e.trailHead - e.trailCount + i + cfg.samples) % cfg.samples];
+          const fade = 1 - (now - p.time) / cfg.lifetime;
+          if (fade <= 0 || sq(e.x - p.x) + sq(e.y - p.y) < 36) continue;
+          const key = `${e.type}:${e.diamondCount}:${p.dir}`;
+          let sprite = this.trailSprites.get(key);
+          if (!sprite) {
+            sprite = document.createElement("canvas");
+            sprite.width = 80; sprite.height = 64;
+            this.drawEntity(sprite.getContext("2d"), { ...e, x: 40, y: 32, dir: p.dir, grabbedBy: null }, 0);
+            this.trailSprites.set(key, sprite);
+          }
+          ctx.globalAlpha = cfg.opacity * fade;
+          ctx.drawImage(sprite, p.x - 40, p.y - 32);
+        }
+        ctx.restore();
+      },
+
+      paintDirt(ctx, level) {
         const top = CONFIG.HUD_HEIGHT;
         const W = CONFIG.CANVAS_W;
         const H = CONFIG.CANVAS_H;
@@ -934,13 +1021,15 @@
         if (game.buffs.clover) buffList.push("🍀幸运");
         if (game.buffs.rockBook) buffList.push("📘石书");
         if (game.buffs.diamondPolish) buffList.push("💎抛光");
+        if (game.buffs.radar) buffList.push("雷达");
+        if (game.buffs.minesweeper) buffList.push("扫雷");
         ctx.font = "bold 11px Microsoft YaHei";
         for (const b of buffList) {
           ctx.fillStyle = "rgba(80, 38, 0, 0.82)";
-          ctx.fillRect(buffX, 82, 54, 17);
+          ctx.fillRect(buffX, 82, 46, 17);
           ctx.fillStyle = "#ffe57f";
           ctx.fillText(b, buffX + 4, 94);
-          buffX += 57;
+          buffX += 49;
         }
 
         // 【炸药移至矿工中间区域】
@@ -1172,10 +1261,10 @@
         }
       },
 
-      drawHook(ctx, player, buffs) {
+      drawHook(ctx, player, buffs, time) {
         const h = player.hook;
         const px = player.pivotX;
-        const py = CONFIG.HUD_HEIGHT - 22;
+        const py = HOOK_Y;
         const hasOctopus = buffs.octopus;
         const hasTwin = buffs.twinClaws;
         const hasLaser = buffs.laserSight;
@@ -1185,8 +1274,31 @@
         for (let i = 0; i < h.claws.length; i++) {
           const claw = h.claws[i];
           const ang = claw.state === "idle" ? (h.angle + claw.angleOffset) : claw.shotAngle;
-          const tipX = px + Math.sin(ang) * claw.length;
-          const tipY = py + Math.cos(ang) * claw.length;
+          const idle = claw.state === "idle";
+          const tipX = idle ? px + Math.sin(ang) * CONFIG.GAME.hookLengthBase : claw.x;
+          const tipY = idle ? py + Math.cos(ang) * CONFIG.GAME.hookLengthBase : claw.y;
+          if (claw.state === "extending" && (buffs.radar || buffs.minesweeper)) {
+            ctx.save();
+            const radar = buffs.radar;
+            const G = CONFIG.GAME, radius = radar ? G.radarRadius : G.minesweeperRadius;
+            const color = radar ? "#71f0bb" : "#ffce73";
+            ctx.beginPath();
+            if (radar) {
+              const heading = Math.PI / 2 - ang;
+              ctx.moveTo(tipX, tipY);
+              ctx.arc(tipX, tipY, radius, heading - G.radarHalfAngle, heading + G.radarHalfAngle);
+              ctx.closePath();
+            } else ctx.arc(tipX, tipY, radius, 0, Math.PI * 2);
+            ctx.globalAlpha = 0.13;
+            ctx.fillStyle = color;
+            ctx.fill();
+            ctx.globalAlpha = 0.8;
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([5, 6]);
+            ctx.stroke();
+            ctx.restore();
+          }
 
           if (hasLaser && claw.state === "idle" && (!hasTwin || !laserDrawnForIdle)) {
             laserDrawnForIdle = true;
@@ -1206,17 +1318,13 @@
 
           ctx.beginPath();
           ctx.moveTo(px, py);
+          if (claw.bend && !idle) ctx.lineTo(claw.bend.x, claw.bend.y);
           ctx.lineTo(tipX, tipY);
           ctx.strokeStyle = hasOctopus ? "#7b1fa2" : (hasTwin ? (i === 0 ? "#00838f" : "#37474f") : "#2b2b2b");
           ctx.lineWidth = hasOctopus ? 3 : 2.4;
           ctx.stroke();
 
-          if (claw.grabbed) {
-            const item = claw.grabbed;
-            item.x = tipX + Math.sin(ang) * (item.radius * 0.72);
-            item.y = tipY + Math.cos(ang) * (item.radius * 0.72);
-            this.drawEntity(ctx, item, performance.now() / 1000);
-          }
+          if (claw.grabbed) this.drawEntity(ctx, claw.grabbed, time);
 
           ctx.save();
           ctx.translate(tipX, tipY);
@@ -1354,10 +1462,16 @@
         ctx.save();
         ctx.translate(e.x, e.y);
 
-        if (e.type.startsWith("gold_")) {
-          this.drawConvexTriangulatedOre(ctx, e, true);
-        } else if (e.type.startsWith("rock_")) {
-          this.drawConvexTriangulatedOre(ctx, e, false);
+        if (e.mesh) {
+          if (!e.oreSprite) {
+            const sprite = document.createElement("canvas");
+            sprite.width = sprite.height = Math.ceil(e.radius * 2.2 + 8);
+            const sc = sprite.getContext("2d");
+            sc.translate(sprite.width / 2, sprite.height / 2);
+            this.drawConvexTriangulatedOre(sc, e, e.type.startsWith("gold_"));
+            e.oreSprite = sprite;
+          }
+          ctx.drawImage(e.oreSprite, -e.oreSprite.width / 2, -e.oreSprite.height / 2);
         } else if (e.type === "diamond") {
           const r = e.radius;
           const sparkle = 0.85 + Math.sin(time * 5 + e.id) * 0.15;
@@ -1445,9 +1559,7 @@
           ctx.fill();
 
           const dCount = e.diamondCount || 0;
-          const offsets = dCount === 1 ? [[-2, -12]] :
-            dCount === 2 ? [[-9, -11], [1, -13]] :
-              dCount === 3 ? [[-13, -10], [-4, -14], [5, -10]] : [];
+          const offsets = MOUSE_DIAMOND_OFFSETS[dCount];
           for (const [dx, dy] of offsets) {
             this.drawSmallDiamond(ctx, dx, dy, 0.88);
           }
@@ -1523,7 +1635,7 @@
           ctx.fillText("?", 0, 6);
         } else if (e.type === "tnt") {
           const r = e.radius;
-          ctx.fillStyle = "#d9362b";
+          ctx.fillStyle = e.disarmed ? "#438b68" : "#d9362b";
           ctx.strokeStyle = "#4f100b";
           ctx.lineWidth = 2;
           this.roundRect(ctx, -r * 0.8, -r * 0.9, r * 1.6, r * 1.8, 4, true, true);
@@ -1533,7 +1645,7 @@
           ctx.font = "bold 12px Arial";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          ctx.fillText("TNT", 0, 1);
+          ctx.fillText(e.disarmed ? "SAFE" : "TNT", 0, 1);
         }
         ctx.restore();
       },
@@ -1595,7 +1707,7 @@
         ctx.fillText(game.shopMessage || "点击下面的物品即可购买，买好后点击“下一关”！", 68, 215);
         ctx.font = "15px Microsoft YaHei";
         ctx.fillStyle = "#666";
-        ctx.fillText(game.shopHoverDesc || "提示：机械双爪可交替瞄准发射；章鱼触手可三爪齐发！", 68, 255);
+        ctx.fillText(game.shopHoverDesc || "提示：雷达、扫雷器、机械双爪、章鱼触手四种装备只能选择一种。", 68, 255, 595);
 
         ctx.save();
         ctx.translate(840, 360);
@@ -1719,6 +1831,18 @@
           ctx.arc(-8, -6, 2.5, 0, Math.PI * 2);
           ctx.arc(8, -6, 2.5, 0, Math.PI * 2);
           ctx.fill();
+        } else if (id === "radar" || id === "minesweeper") {
+          const radar = id === "radar";
+          ctx.fillStyle = "#263b36";
+          ctx.strokeStyle = radar ? "#69e7ae" : "#ffd16b";
+          ctx.lineWidth = 3;
+          this.roundRect(ctx, -30, -30, 60, 60, 9, true, true);
+          for (const r of [10, 21]) {
+            ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+          }
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(16, -16); ctx.stroke();
+          ctx.fillStyle = ctx.strokeStyle;
+          ctx.beginPath(); ctx.arc(-12, 8, 4, 0, Math.PI * 2); ctx.fill();
         } else if (id === "laser_sight") {
           ctx.fillStyle = "#455a64";
           ctx.strokeStyle = "#263238";
@@ -1883,21 +2007,11 @@
         requestAnimationFrame((t) => this.loop(t));
       }
 
-      emptyBuffs() {
-        return {
-          strength: false,
-          clover: false,
-          rockBook: false,
-          diamondPolish: false,
-          octopus: false,
-          twinClaws: false,
-          laserSight: false,
-          hourglass: false
-        };
-      }
+      emptyBuffs() { return { ...DEFAULT_BUFFS }; }
 
       setState(newState) {
         this.state = newState;
+        this.dirty = true;
         if (newState === "MENU") this.menuOverlay.classList.remove("hidden");
         else this.menuOverlay.classList.add("hidden");
       }
@@ -1946,34 +2060,13 @@
       }
 
       buildClawsForLevel() {
-        if (this.buffs.twinClaws) {
-          const claws = [];
-          for (let i = 0; i < CONFIG.GAME.twinClawCount; i++) {
-            claws.push({
-              angleOffset: 0,
-              shotAngle: 0,
-              length: CONFIG.GAME.hookLengthBase,
-              state: "idle",
-              grabbed: null
-            });
-          }
-          return claws;
-        }
-
-        const count = this.buffs.octopus ? CONFIG.GAME.octopusClawCount : 1;
-        const spread = CONFIG.GAME.octopusSpreadAngle;
-        const claws = [];
-        const mid = (count - 1) / 2;
-        for (let i = 0; i < count; i++) {
-          claws.push({
-            angleOffset: (i - mid) * spread,
-            shotAngle: 0,
-            length: CONFIG.GAME.hookLengthBase,
-            state: "idle",
-            grabbed: null
-          });
-        }
-        return claws;
+        const G = CONFIG.GAME;
+        const count = this.buffs.twinClaws ? G.twinClawCount : this.buffs.octopus ? G.octopusClawCount : 1;
+        return Array.from({ length: count }, (_, i) => ({
+          angleOffset: this.buffs.octopus ? (i - (count - 1) / 2) * G.octopusSpreadAngle : 0,
+          state: "idle", shotAngle: 0, x: 0, y: 0, startX: 0, startY: 0,
+          bend: null, target: null, grabbed: null
+        }));
       }
 
       startLevel(levelNum) {
@@ -1991,33 +2084,160 @@
 
         const generated = LevelGenerator.generate(levelNum, this.targetScore, this.currentSeed);
         this.entities = generated.entities;
+        this.track = generated.track;
         this.targetScore = generated.targetScore;
+        this.trailClock = this.trailNext = 0;
         this.archetypeName = generated.archetypeName;
         this.setState("PLAYING");
       }
 
       triggerHook(playerIndex) {
-        if (this.state !== "PLAYING") return;
         const p = this.players[playerIndex];
-        if (!p) return;
+        if (this.state !== "PLAYING" || !p) return;
+        const claws = p.hook.claws;
+        const idle = claws.find(c => c.state === "idle");
+        if (!idle || (!this.buffs.twinClaws && !claws.every(c => c.state === "idle"))) return;
+        for (const c of this.buffs.twinClaws ? [idle] : claws) {
+          c.state = "extending";
+          c.shotAngle = p.hook.angle + c.angleOffset;
+          c.x = c.startX = p.pivotX + Math.sin(c.shotAngle) * CONFIG.GAME.hookLengthBase;
+          c.y = c.startY = HOOK_Y + Math.cos(c.shotAngle) * CONFIG.GAME.hookLengthBase;
+          c.bend = c.target = c.grabbed = null;
+        }
+        SFX.hookShoot();
+      }
 
-        if (this.buffs.twinClaws) {
-          const idleClaw = p.hook.claws.find(c => c.state === "idle");
-          if (!idleClaw) return;
-          idleClaw.state = "extending";
-          idleClaw.shotAngle = p.hook.angle + idleClaw.angleOffset;
-          idleClaw.length = CONFIG.GAME.hookLengthBase;
-          idleClaw.grabbed = null;
-          SFX.hookShoot();
-        } else {
-          if (!p.hook.claws.every(c => c.state === "idle")) return;
-          for (const c of p.hook.claws) {
-            c.state = "extending";
-            c.shotAngle = p.hook.angle + c.angleOffset;
-            c.length = CONFIG.GAME.hookLengthBase;
-            c.grabbed = null;
+      scanTarget(claw) {
+        const { radar, minesweeper } = this.buffs;
+        const G = CONFIG.GAME;
+        const fx = Math.sin(claw.shotAngle), fy = Math.cos(claw.shotAngle);
+        let best = null, bestD = Infinity;
+        for (const e of this.entities) {
+          if (!isAvailable(e)) continue;
+          const radius = e.type === "tnt" && minesweeper ? G.minesweeperRadius : radar && isTreasure(e) ? G.radarRadius : 0;
+          if (!radius) continue;
+          const dx = e.x - claw.x, dy = e.y - claw.y, d = dx * dx + dy * dy;
+          if (d > radius * radius || d >= bestD) continue;
+          if (radar) {
+            const forward = dx * fx + dy * fy;
+            if (forward < 0 || forward * forward + 1e-8 < d * RADAR_COS2) continue;
           }
-          SFX.hookShoot();
+          best = e; bestD = d;
+        }
+        return best;
+      }
+
+      syncCarried(claw) {
+        const e = claw.grabbed;
+        if (!e) return;
+        e.x = claw.x + Math.sin(claw.shotAngle) * e.radius * 0.72;
+        e.y = claw.y + Math.cos(claw.shotAngle) * e.radius * 0.72;
+      }
+
+      grabEntity(player, claw, e) {
+        claw.state = "retracting";
+        claw.target = null;
+        if (e.type === "tnt" && !this.buffs.minesweeper) {
+          SFX.explosion();
+          this.spawnExplosion(e.x, e.y, CONFIG.GAME.tntBlastRadius, true);
+          this.addFloatingText(e.x, e.y, "BOOM!", "#ff5722");
+          return;
+        }
+        e.grabbedBy = player;
+        claw.grabbed = e;
+        if (e.type === "tnt") {
+          e.disarmed = true;
+          this.addFloatingText(e.x, e.y, "已安全吸附", "#89ffb0");
+          SFX.buy();
+        } else if (e.type === "diamond" || e.type === "pig_diamond" || (e.isMouse && e.diamondCount)) SFX.grabDiamond();
+        else if (e.weight >= 3) SFX.grabHeavy();
+        else SFX.grabNormal();
+        this.syncCarried(claw);
+      }
+
+      firstClawHit(claw, dx, dy, onlyTarget = null) {
+        const len2 = dx * dx + dy * dy;
+        let hit = null, first = Infinity;
+        for (const e of this.entities) {
+          if (!isAvailable(e) || (onlyTarget && e !== onlyTarget)) continue;
+          const t = segmentHit(claw.x, claw.y, dx, dy, len2, e);
+          if (t < first) { first = t; hit = e; }
+        }
+        return hit ? { e: hit, t: first } : null;
+      }
+
+      extendClaw(player, claw, dt) {
+        const G = CONFIG.GAME;
+        const { radar, minesweeper } = this.buffs;
+        if (claw.target && !isAvailable(claw.target)) {
+          claw.target = null;
+          claw.state = "retracting";
+          return;
+        }
+        let distance = G.hookExtendSpeed * dt;
+        if ((radar || minesweeper) && !claw.target) {
+          // 雷达只限制自动锁定对象，不改变实际碰撞；本帧直线先碰到物体时优先处理。
+          if (radar) {
+            const dx = Math.sin(claw.shotAngle) * distance, dy = Math.cos(claw.shotAngle) * distance;
+            const direct = this.firstClawHit(claw, dx, dy);
+            if (direct) {
+              claw.x += dx * direct.t; claw.y += dy * direct.t;
+              this.grabEntity(player, claw, direct.e);
+              return;
+            }
+          }
+          claw.target = this.scanTarget(claw);
+          if (claw.target) claw.bend = { x: claw.x, y: claw.y };
+        }
+        if (claw.target) {
+          const x = claw.target.x - claw.x, y = claw.target.y - claw.y;
+          claw.shotAngle = Math.atan2(x, y);
+          distance = Math.min(distance, Math.hypot(x, y));
+        }
+        let dx = Math.sin(claw.shotAngle) * distance, dy = Math.cos(claw.shotAngle) * distance;
+        // 截断到画布边界；检测整条移动线段，避免低帧率穿透。
+        let limit = 1;
+        if (dx > 0) limit = Math.min(limit, (CONFIG.CANVAS_W - 8 - claw.x) / dx);
+        if (dx < 0) limit = Math.min(limit, (8 - claw.x) / dx);
+        if (dy > 0) limit = Math.min(limit, (CONFIG.CANVAS_H - 8 - claw.y) / dy);
+        if (dy < 0) limit = Math.min(limit, (HOOK_Y - claw.y) / dy);
+        limit = Math.max(0, limit);
+        dx *= limit; dy *= limit;
+        const hit = this.firstClawHit(claw, dx, dy, minesweeper ? claw.target : null);
+        claw.x += dx * (hit ? hit.t : 1);
+        claw.y += dy * (hit ? hit.t : 1);
+        if (hit) this.grabEntity(player, claw, hit.e);
+        else if (limit < 1) claw.state = "retracting";
+      }
+
+      retractClaw(player, claw, dt) {
+        const G = CONFIG.GAME;
+        let remaining = dt * (claw.grabbed ? Math.max(45, G.hookBasePullForce * (this.buffs.strength ? G.strengthMultiplier : 1) / claw.grabbed.weight) : G.hookEmptyRetract);
+        // 沿实际折线路径回收，跨过拐点时保留本帧剩余移动距离。
+        while (true) {
+          const x = claw.bend ? claw.bend.x : claw.startX;
+          const y = claw.bend ? claw.bend.y : claw.startY;
+          const dx = claw.x - x, dy = claw.y - y, d = Math.hypot(dx, dy);
+          if (d > 0) claw.shotAngle = Math.atan2(dx, dy);
+          if (d > remaining) {
+            claw.x -= dx * remaining / d;
+            claw.y -= dy * remaining / d;
+            this.syncCarried(claw);
+            return;
+          }
+          claw.x = x; claw.y = y;
+          remaining -= d;
+          if (claw.bend) { claw.bend = null; continue; }
+          if (claw.grabbed) {
+            const e = claw.grabbed;
+            if (e.disarmed) this.addFloatingText(player.pivotX, HOOK_Y - 35, "TNT 已安全处理", "#89ffb0");
+            else this.resolveGrabReward(player, e);
+            e.destroyed = true;
+            retain(this.entities, item => item !== e);
+          }
+          claw.grabbed = claw.target = null;
+          claw.state = this.buffs.twinClaws ? "idle" : "done";
+          return;
         }
       }
 
@@ -2035,7 +2255,7 @@
         if (this.bombs <= 0) return;
 
         const carryingClaws = p.hook.claws
-          .filter(c => c.state === "retracting" && c.grabbed)
+          .filter(c => c.state === "retracting" && c.grabbed && !c.grabbed.disarmed)
           .sort((a, b) => b.grabbed.weight - a.grabbed.weight);
 
         if (carryingClaws.length === 0) return;
@@ -2046,7 +2266,7 @@
         this.spawnExplosion(item.x, item.y, 65, false);
         this.addFloatingText(item.x, item.y, "💣 炸毁!", "#ff5252");
         item.destroyed = true;
-        this.entities = this.entities.filter(e => e !== item);
+        retain(this.entities, e => e !== item);
         targetClaw.grabbed = null;
         SFX.explosion();
       }
@@ -2069,25 +2289,22 @@
 
         if (!chainTNT) return;
 
-        const toDestroy = [];
-        for (const e of this.entities) {
-          if (e.destroyed) continue;
-          if (Math.hypot(e.x - x, e.y - y) <= radius + e.radius * 0.5) {
-            toDestroy.push(e);
-          }
-        }
-        for (const e of toDestroy) {
-          e.destroyed = true;
-          if (e.grabbedBy) {
-            for (const c of e.grabbedBy.hook.claws) {
-              if (c.grabbed === e) c.grabbed = null;
+        // 先标记、再逐个处理连锁桶，避免递归重复爆炸和重复扫描已销毁对象。
+        const queue = [{ x, y, radius }];
+        for (let i = 0; i < queue.length; i++) {
+          const blast = queue[i];
+          for (const e of this.entities) {
+            if (e.destroyed || e.disarmed || sq(e.x - blast.x) + sq(e.y - blast.y) > sq(blast.radius + e.radius * 0.5)) continue;
+            e.destroyed = true;
+            if (e.grabbedBy) for (const c of e.grabbedBy.hook.claws) if (c.grabbed === e) c.grabbed = null;
+            // 初始引爆桶已经显示过爆炸，不再重复创建特效。
+            if (e.type === "tnt" && !(i === 0 && e.x === x && e.y === y)) {
+              this.spawnExplosion(e.x, e.y, CONFIG.GAME.tntBlastRadius, false);
+              queue.push({ x: e.x, y: e.y, radius: CONFIG.GAME.tntBlastRadius });
             }
           }
-          if (e.type === "tnt") {
-            this.spawnExplosion(e.x, e.y, CONFIG.GAME.tntBlastRadius, true);
-          }
         }
-        this.entities = this.entities.filter(e => !e.destroyed);
+        retain(this.entities, e => !e.destroyed);
       }
 
       addFloatingText(x, y, text, color = "#ffd54f") {
@@ -2154,6 +2371,7 @@
           this.shopStock = LevelGenerator.generateShopStock(this.currentSeed);
           this.shopMessage = "恭喜过关！点击下方物品购买，买好后点击“下一关”。";
           this.shopHoverDesc = "";
+          this.shopHoverIdx = -1;
           this.setState("SHOP");
         } else {
           SFX.gameOver();
@@ -2175,30 +2393,30 @@
         const item = this.shopStock[idx];
         if (!item || item.sold) return;
 
-        if (item.clawMod && (this.buffs.octopus || this.buffs.twinClaws)) {
+        const multi = this.buffs.octopus || this.buffs.twinClaws;
+        const detector = this.buffs.radar || this.buffs.minesweeper;
+        if ((item.clawMod || item.detector) && (multi || detector)) {
           SFX.deny();
-          this.shopMessage = "你已经装备了一套多爪改造道具，无法同时装备两套！";
+          this.shopMessage = "雷达、扫雷器、机械双爪、章鱼触手只能装备一种！";
+          this.dirty = true;
           return;
         }
 
         if (this.totalScore < item.price) {
           SFX.deny();
           this.shopMessage = "资金不足，再去多挖点金子吧！";
+          this.dirty = true;
           return;
         }
         this.totalScore -= item.price;
         item.sold = true;
+        this.shopHoverIdx = -1;
+        this.shopHoverDesc = "";
         SFX.buy();
 
         if (item.id === "bomb") this.bombs++;
-        else if (item.id === "strength") this.buffs.strength = true;
-        else if (item.id === "clover") this.buffs.clover = true;
-        else if (item.id === "rock_book") this.buffs.rockBook = true;
-        else if (item.id === "diamond_polish") this.buffs.diamondPolish = true;
-        else if (item.id === "octopus") this.buffs.octopus = true;
-        else if (item.id === "twin_claws") this.buffs.twinClaws = true;
-        else if (item.id === "laser_sight") this.buffs.laserSight = true;
-        else if (item.id === "hourglass") this.buffs.hourglass = true;
+        else this.buffs[buffKey(item.id)] = true;
+        this.dirty = true;
 
         this.shopMessage = `成功购买【${item.name}】！还需要其他补给吗？`;
       }
@@ -2213,9 +2431,16 @@
           return;
         }
 
+        this.trailClock += dt;
+        const trailCfg = CONFIG.GAME.animalTrail;
+        const sampleTrail = this.trailClock >= this.trailNext;
+        if (sampleTrail) this.trailNext += trailCfg.interval;
+        this.track.phase = (this.track.phase + this.track.omega * dt) % (Math.PI * 2);
         for (const e of this.entities) {
           if (e.grabbedBy) continue;
-          if (e.isPig) {
+          if (e.trackOffset !== undefined) {
+            positionTrackMouse(e, this.track);
+          } else if (e.isPig) {
             e.x += e.dir * e.speed * dt;
             if (e.x < e.radius + 20) { e.x = e.radius + 20; e.dir = 1; }
             if (e.x > CONFIG.CANVAS_W - e.radius - 20) { e.x = CONFIG.CANVAS_W - e.radius - 20; e.dir = -1; }
@@ -2248,13 +2473,21 @@
             }
             if (Math.abs(e.vx) > 4) e.dir = e.vx >= 0 ? 1 : -1;
           }
+          if (sampleTrail && e.isMover) {
+            // 固定容量环形缓冲区，采样频率与渲染帧率无关。
+            if (!e.trail) {
+              e.trail = Array.from({ length: trailCfg.samples }, () => ({}));
+              e.trailHead = e.trailCount = 0;
+            }
+            const p = e.trail[e.trailHead];
+            p.x = e.x; p.y = e.y; p.dir = e.dir; p.time = this.trailClock;
+            e.trailHead = (e.trailHead + 1) % trailCfg.samples;
+            e.trailCount = Math.min(e.trailCount + 1, trailCfg.samples);
+          }
         }
 
         for (const p of this.players) {
           const h = p.hook;
-          const px = p.pivotX;
-          const py = CONFIG.HUD_HEIGHT - 22;
-
           const hasIdleClaw = h.claws.some(c => c.state === "idle");
           if (hasIdleClaw) {
             h.angle += h.swingDir * CONFIG.GAME.hookSwingSpeed * dt;
@@ -2268,65 +2501,11 @@
           }
 
           for (const claw of h.claws) {
-            if (claw.state === "idle" || claw.state === "done") continue;
-            const ang = claw.shotAngle;
-
-            if (claw.state === "extending") {
-              claw.length += CONFIG.GAME.hookExtendSpeed * dt;
-              const tipX = px + Math.sin(ang) * claw.length;
-              const tipY = py + Math.cos(ang) * claw.length;
-
-              if (tipX < 8 || tipX > CONFIG.CANVAS_W - 8 || tipY > CONFIG.CANVAS_H - 8) {
-                claw.state = "retracting";
-                continue;
-              }
-
-              for (const e of this.entities) {
-                if (e.grabbedBy || e.destroyed) continue;
-                if (Math.hypot(tipX - e.x, tipY - e.y) <= e.radius + 8) {
-                  if (e.type === "tnt") {
-                    SFX.explosion();
-                    this.spawnExplosion(e.x, e.y, CONFIG.GAME.tntBlastRadius, true);
-                    this.addFloatingText(e.x, e.y, "💥 BOOM!", "#ff5722");
-                    claw.state = "retracting";
-                  } else {
-                    e.grabbedBy = p;
-                    claw.grabbed = e;
-                    claw.state = "retracting";
-                    if (e.type === "diamond" || e.type === "pig_diamond" || (e.isMouse && e.diamondCount > 0)) SFX.grabDiamond();
-                    else if (e.weight >= 3) SFX.grabHeavy();
-                    else SFX.grabNormal();
-                  }
-                  break;
-                }
-              }
-            } else if (claw.state === "retracting") {
-              let speed = CONFIG.GAME.hookEmptyRetract;
-              if (claw.grabbed) {
-                const force = CONFIG.GAME.hookBasePullForce * (this.buffs.strength ? CONFIG.GAME.strengthMultiplier : 1);
-                speed = Math.max(45, force / claw.grabbed.weight);
-              }
-              claw.length -= speed * dt;
-
-              if (claw.length <= CONFIG.GAME.hookLengthBase) {
-                claw.length = CONFIG.GAME.hookLengthBase;
-                if (claw.grabbed) {
-                  const item = claw.grabbed;
-                  this.resolveGrabReward(p, item);
-                  this.entities = this.entities.filter(e => e !== item);
-                  claw.grabbed = null;
-                }
-                claw.state = this.buffs.twinClaws ? "idle" : "done";
-              }
-            }
+            if (claw.state === "extending") this.extendClaw(p, claw, dt);
+            else if (claw.state === "retracting") this.retractClaw(p, claw, dt);
           }
-
           if (!this.buffs.twinClaws && h.claws.every(c => c.state === "done")) {
-            for (const c of h.claws) {
-              c.state = "idle";
-              c.length = CONFIG.GAME.hookLengthBase;
-              c.grabbed = null;
-            }
+            for (const c of h.claws) c.state = "idle";
           }
         }
 
@@ -2335,19 +2514,19 @@
           pt.y += pt.vy * dt;
           pt.life -= dt;
         }
-        this.particles = this.particles.filter(pt => pt.life > 0);
+        retain(this.particles, pt => pt.life > 0);
 
         for (const ex of this.explosions) {
           ex.radius += (ex.maxRadius - ex.radius) * Math.min(1, dt * 14);
           ex.alpha -= dt * 2.5;
         }
-        this.explosions = this.explosions.filter(ex => ex.alpha > 0);
+        retain(this.explosions, ex => ex.alpha > 0);
 
         for (const ft of this.floatingTexts) {
           ft.y -= 42 * dt;
           ft.life -= dt;
         }
-        this.floatingTexts = this.floatingTexts.filter(ft => ft.life > 0);
+        retain(this.floatingTexts, ft => ft.life > 0);
       }
 
       render() {
@@ -2375,11 +2554,14 @@
           if (!e.grabbedBy && !e.isMover) Renderer.drawEntity(ctx, e, now);
         }
         for (const e of this.entities) {
+          if (!e.grabbedBy && e.isMover) Renderer.drawAnimalTrail(ctx, e, this.trailClock);
+        }
+        for (const e of this.entities) {
           if (!e.grabbedBy && e.isMover) Renderer.drawEntity(ctx, e, now);
         }
 
         for (const p of this.players) {
-          Renderer.drawHook(ctx, p, this.buffs);
+          Renderer.drawHook(ctx, p, this.buffs, now);
           Renderer.drawMiner(ctx, p, this.mode === 2, now, this.avatars[p.id], this.buffs);
         }
 
@@ -2526,6 +2708,7 @@
         this.canvas.addEventListener("mousemove", (e) => {
           if (this.state !== "SHOP") return;
           const pos = this.getCanvasPos(e);
+          const previous = this.shopHoverIdx;
           this.shopHoverIdx = -1;
           this.shopHoverDesc = "";
           this.shopStock.forEach((item, idx) => {
@@ -2534,6 +2717,13 @@
               this.shopHoverDesc = `${item.name}：${item.desc}`;
             }
           });
+          if (previous !== this.shopHoverIdx) this.dirty = true;
+        });
+        this.canvas.addEventListener("mouseleave", () => {
+          if (this.state !== "SHOP") return;
+          this.shopHoverIdx = -1;
+          this.shopHoverDesc = "";
+          this.dirty = true;
         });
 
         this.canvas.addEventListener("mousedown", (e) => {
@@ -2565,7 +2755,10 @@
         const dt = Math.min(0.05, (now - this.lastTime) / 1000);
         this.lastTime = now;
         this.update(dt);
-        this.render();
+        if (this.state === "PLAYING" || this.dirty || this.dirty === undefined) {
+          this.render();
+          this.dirty = false;
+        }
         requestAnimationFrame((t) => this.loop(t));
       }
     }
