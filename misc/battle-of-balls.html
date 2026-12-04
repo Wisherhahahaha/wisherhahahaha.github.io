@@ -1,0 +1,1697 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>球球大作战 - 双人大逃杀缩圈版</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+    body {
+      margin: 0;
+      padding: 0;
+      background: #0d1117;
+      color: #e6edf3;
+      font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+
+    /* 顶部控制栏 */
+    #hud {
+      height: 56px;
+      background: #161b22;
+      border-bottom: 1px solid #30363d;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      z-index: 10;
+      gap: 10px;
+    }
+
+    .player-stat {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 250px;
+    }
+    .player-stat.p2 {
+      justify-content: flex-end;
+    }
+    .badge {
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-weight: bold;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+    .p1-badge { background: rgba(56, 189, 248, 0.2); color: #38bdf8; border: 1px solid #38bdf8; }
+    .p2-badge { background: rgba(244, 114, 182, 0.2); color: #f472b6; border: 1px solid #f472b6; }
+    .magnet-badge {
+      display: none;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(250, 204, 21, 0.2);
+      border: 1px solid #facc15;
+      color: #fde047;
+      font-size: 12px;
+      font-weight: bold;
+    }
+    .magnet-badge.active {
+      display: inline-block;
+    }
+
+    .mass-text {
+      font-size: 14px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .mass-text b {
+      font-size: 17px;
+      color: #fff;
+    }
+
+    .controls-center {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .zone-status {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: #21262d;
+      border: 1px solid #30363d;
+      color: #4ade80;
+      font-weight: bold;
+      white-space: nowrap;
+    }
+    .zone-status.danger {
+      color: #fb7185;
+      border-color: #f43f5e;
+      background: rgba(244, 63, 94, 0.14);
+      animation: pulse 1.2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.65; }
+    }
+
+    select, button {
+      background: #21262d;
+      color: #e6edf3;
+      border: 1px solid #30363d;
+      padding: 6px 11px;
+      border-radius: 6px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    select:hover, button:hover {
+      background: #30363d;
+      border-color: #8b949e;
+    }
+    button.primary {
+      background: #238636;
+      border-color: #2ea043;
+      color: #fff;
+    }
+    button.primary:hover {
+      background: #2ea043;
+    }
+
+    /* 主画布区域 */
+    #game-wrapper {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* 底部操作提示 */
+    #footer-tips {
+      height: 30px;
+      background: #161b22;
+      border-top: 1px solid #30363d;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      font-size: 12px;
+      color: #8b949e;
+    }
+    kbd {
+      background: #21262d;
+      border: 1px solid #484f58;
+      border-radius: 4px;
+      padding: 1px 5px;
+      color: #c9d1d9;
+      font-family: monospace;
+      font-size: 11px;
+    }
+
+    /* 规则 & 胜利弹窗 */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.74);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-backdrop.open {
+      display: flex;
+    }
+    .modal-card {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 12px;
+      max-width: 560px;
+      width: 90%;
+      padding: 24px 28px;
+      line-height: 1.65;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+    }
+    .modal-card h2 {
+      margin-top: 0;
+      font-size: 20px;
+      color: #fff;
+      border-bottom: 1px solid #30363d;
+      padding-bottom: 10px;
+    }
+    .modal-card ul {
+      padding-left: 18px;
+      margin: 10px 0 18px;
+      font-size: 14px;
+      color: #c9d1d9;
+    }
+    .modal-card li {
+      margin-bottom: 6px;
+    }
+    #victory-card {
+      text-align: center;
+    }
+    #victory-title {
+      font-size: 28px;
+      margin-bottom: 8px;
+    }
+    #victory-desc {
+      font-size: 15px;
+      color: #c9d1d9;
+      margin-bottom: 22px;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="hud">
+    <div class="player-stat p1">
+      <span class="badge p1-badge">P1 蓝星</span>
+      <span class="mass-text">质量: <b id="p1-mass">24</b> | 分身: <span id="p1-count">1</span>/16</span>
+      <span id="p1-magnet" class="magnet-badge">🧲 10s</span>
+    </div>
+
+    <div class="controls-center">
+      <div id="zone-status" class="zone-status">安全区收缩中 (可复活)</div>
+      <select id="mode-select" title="选择游戏模式">
+        <option value="versus">⚔️ 双人对战 (1v1 + AI混战)</option>
+        <option value="versus_pure">🔥 纯净双人单挑 (无AI)</option>
+        <option value="coop">🤝 双人合作 (互为队友 VS AI)</option>
+      </select>
+      <button id="btn-restart" class="primary">重新开始</button>
+      <button id="btn-rules">规则说明</button>
+    </div>
+
+    <div class="player-stat p2">
+      <span id="p2-magnet" class="magnet-badge">🧲 10s</span>
+      <span class="mass-text">质量: <b id="p2-mass">24</b> | 分身: <span id="p2-count">1</span>/16</span>
+      <span class="badge p2-badge">P2 粉星</span>
+    </div>
+  </div>
+
+  <div id="game-wrapper">
+    <canvas id="gameCanvas"></canvas>
+  </div>
+
+  <div id="footer-tips">
+    <div>
+      <strong style="color:#38bdf8">P1:</strong>
+      <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移动 ·
+      <kbd>F</kbd> 分身 ·
+      <kbd>E</kbd> 长按吐孢子
+    </div>
+    <div>
+      <span>🧲 磁铁自动吸豆 &nbsp;|&nbsp; 🟢 绿刺炸刺发育 &nbsp;|&nbsp; ⭕ 缩圈决赛禁止复活</span>
+    </div>
+    <div>
+      <strong style="color:#f472b6">P2:</strong>
+      <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> 移动 ·
+      <kbd>K</kbd> 分身 ·
+      <kbd>L</kbd> 长按吐孢子
+    </div>
+  </div>
+
+  <div id="rules-modal" class="modal-backdrop">
+    <div class="modal-card">
+      <h2>球球大作战 · 缩圈决胜规则</h2>
+      <ul>
+        <li><b>近距开局与自动聚拢：</b>地图为 4800×4800 超大空间，P1 与 P2 出生在中心附近。松开全部按键 <b>0.3秒</b> 后，你的分身会自动朝中心方向缓慢靠拢，方便合并！</li>
+        <li><b>双人技能键位：</b>P1 按 <b>F</b> 分身（质量≥38）、长按 <b>E</b> 吐孢子（质量≥34）；P2 按 <b>K</b> 分身、长按 <b>L</b> 吐孢子。</li>
+        <li><b>磁铁道具：</b>拾取地图中的 U 形磁铁可获得 10 秒磁力光环，自动吸附周围彩豆！</li>
+        <li><b>绿色刺球：</b>大球撞上绿刺会增重并炸裂出多个分身（满16分身可直接吃掉）；对绿刺吐孢子可催生新刺球。</li>
+        <li><b>缩圈大逃杀与胜利条件：</b>安全区会持续收缩，圈外将持续损失质量！安全区缩小到一定程度后进入<b>决赛圈（禁止复活）</b>，最后存活并霸屏的玩家获胜！</li>
+      </ul>
+      <div style="text-align:right">
+        <button id="btn-close-rules" class="primary">开始游戏</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="victory-modal" class="modal-backdrop">
+    <div id="victory-card" class="modal-card">
+      <div id="victory-title">🏆 霸屏获胜！</div>
+      <div id="victory-desc"></div>
+      <button id="btn-play-again" class="primary" style="padding:10px 24px; font-size:15px;">再来一局</button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+
+      const p1MassEl = document.getElementById('p1-mass');
+      const p1CountEl = document.getElementById('p1-count');
+      const p1MagnetEl = document.getElementById('p1-magnet');
+      const p2MassEl = document.getElementById('p2-mass');
+      const p2CountEl = document.getElementById('p2-count');
+      const p2MagnetEl = document.getElementById('p2-magnet');
+      const zoneStatusEl = document.getElementById('zone-status');
+
+      const modeSelect = document.getElementById('mode-select');
+      const btnRestart = document.getElementById('btn-restart');
+      const btnRules = document.getElementById('btn-rules');
+      const btnCloseRules = document.getElementById('btn-close-rules');
+      const rulesModal = document.getElementById('rules-modal');
+      const victoryModal = document.getElementById('victory-modal');
+      const victoryTitleEl = document.getElementById('victory-title');
+      const victoryDescEl = document.getElementById('victory-desc');
+      const btnPlayAgain = document.getElementById('btn-play-again');
+
+      // 世界配置（大幅扩展地图边界）
+      const WORLD_SIZE = 4800;
+      const WORLD_CENTER = WORLD_SIZE / 2;
+      const MAX_SPLITS = 16;
+      const INITIAL_MASS = 24;
+      const MIN_SPLIT_MASS = 38;
+      const MIN_EJECT_MASS = 34;
+      const EJECT_COST = 14;
+      const EJECT_GAIN = 12;
+      const EJECT_INTERVAL = 0.11; // 长按连续吐孢子间隔（秒）
+
+      const BASE_FOOD_COUNT = 720;
+      const BASE_SPIKE_COUNT = 22;
+      const MAGNET_COUNT = 12;
+      const MAGNET_DURATION = 10.0;
+      const MAGNET_PULL_RADIUS = 250;
+
+      const EAT_RATIO = 1.25;
+      const IDLE_MERGE_DELAY = 0.3; // 0.3s 无按键后向内聚拢
+
+      // 缩圈配置
+      const INITIAL_SAFE_RADIUS = WORLD_SIZE / 2; // 2400
+      const FINAL_ZONE_THRESHOLD = 1150; // 低于此半径进入决赛圈，关闭复活
+      const MIN_SAFE_RADIUS = 160;
+      const SHRINK_SPEED = 3; // 每秒缩小半径像素数
+
+      const FOOD_COLORS = ['#f87171', '#fb923c', '#facc15', '#4ade80', '#38bdf8', '#818cf8', '#e879f9', '#f472b6'];
+      const AI_NAMES = ['星际吞噬者', '量子布丁', '黑洞宝宝', '银河泡芙', '陨石大王', '超新星', '暗物质', '引力波', '脉冲星', '星云骑士'];
+      const AI_COLORS = ['#f59e0b', '#10b981', '#8b5cf6', '#ef4444', '#06b6d4', '#84cc16', '#f97316', '#14b8a6'];
+
+      // 游戏状态
+      let gameMode = modeSelect.value;
+      let foods = [];
+      let magnets = [];
+      let spores = [];
+      let spikes = [];
+      let players = {};
+      let cells = [];
+      let floatingTexts = [];
+      let safeRadius = INITIAL_SAFE_RADIUS;
+      let finalHoldTimer = 0;
+      let gameOver = false;
+      let lastTime = performance.now();
+
+      const keys = new Set();
+
+      const rand = (min, max) => Math.random() * (max - min) + min;
+      const clamp = (val, min, max) => Math.max(min, Math.min(max, val));
+      const massToRadius = (mass) => Math.sqrt(Math.max(1, mass)) * 4.4;
+      const dist = (x1, y1, x2, y2) => Math.hypot(x2 - x1, y2 - y1);
+
+      function addFloatingText(x, y, text, color = '#fff') {
+        floatingTexts.push({ x, y, text, color, life: 1.2, maxLife: 1.2 });
+      }
+
+      // 在当前安全区内随机取点
+      function randomPointInSafeZone(margin = 60) {
+        const maxR = Math.max(40, safeRadius - margin);
+        const r = Math.sqrt(Math.random()) * maxR;
+        const theta = Math.random() * Math.PI * 2;
+        return {
+          x: clamp(WORLD_CENTER + Math.cos(theta) * r, 40, WORLD_SIZE - 40),
+          y: clamp(WORLD_CENTER + Math.sin(theta) * r, 40, WORLD_SIZE - 40)
+        };
+      }
+
+      function findSafeSpawn(minSafeRadius = 120) {
+        for (let attempt = 0; attempt < 25; attempt++) {
+          const pt = randomPointInSafeZone(140);
+          let safe = true;
+          for (const c of cells) {
+            if (dist(pt.x, pt.y, c.x, c.y) < c.radius + minSafeRadius) {
+              safe = false;
+              break;
+            }
+          }
+          for (const s of spikes) {
+            if (dist(pt.x, pt.y, s.x, s.y) < s.radius + 70) {
+              safe = false;
+              break;
+            }
+          }
+          if (safe) return pt;
+        }
+        return randomPointInSafeZone(100);
+      }
+
+      function createCell(ownerId, x, y, mass, vx = 0, vy = 0, mergeTimer = 0) {
+        return {
+          id: Math.random().toString(36).slice(2),
+          ownerId,
+          x,
+          y,
+          mass,
+          radius: massToRadius(mass),
+          vx,
+          vy,
+          mergeTimer,
+          dead: false
+        };
+      }
+
+      function spawnFood() {
+        const pt = randomPointInSafeZone(20);
+        return {
+          x: pt.x,
+          y: pt.y,
+          mass: Math.random() < 0.12 ? 3.2 : 1.6,
+          color: FOOD_COLORS[Math.floor(Math.random() * FOOD_COLORS.length)],
+          phase: rand(0, Math.PI * 2)
+        };
+      }
+
+      function spawnMagnet() {
+        const pt = randomPointInSafeZone(80);
+        return {
+          x: pt.x,
+          y: pt.y,
+          radius: 19,
+          phase: rand(0, Math.PI * 2)
+        };
+      }
+
+      function spawnSpike() {
+        const pos = findSafeSpawn(90);
+        const mass = 95;
+        return {
+          x: pos.x,
+          y: pos.y,
+          mass,
+          radius: massToRadius(mass),
+          vx: 0,
+          vy: 0
+        };
+      }
+
+      function spawnPlayer(ownerId, customPos = null) {
+        const p = players[ownerId];
+        const pos = customPos || findSafeSpawn(160);
+        const initMass = p.isAI ? rand(26, 70) : INITIAL_MASS;
+        cells.push(createCell(ownerId, pos.x, pos.y, initMass));
+        p.respawnTimer = 0;
+
+        if (!p.isAI) {
+          p.camX = pos.x;
+          p.camY = pos.y;
+        }
+      }
+
+      function initGame() {
+        gameMode = modeSelect.value;
+        foods = [];
+        magnets = [];
+        spores = [];
+        spikes = [];
+        cells = [];
+        players = {};
+        floatingTexts = [];
+        safeRadius = INITIAL_SAFE_RADIUS;
+        finalHoldTimer = 0;
+        gameOver = false;
+        victoryModal.classList.remove('open');
+
+        players['p1'] = {
+          id: 'p1',
+          name: 'P1 蓝星',
+          color: '#38bdf8',
+          borderColor: '#bae6fd',
+          isAI: false,
+          team: gameMode === 'coop' ? 'human' : 'p1',
+          eliminated: false,
+          respawnTimer: 0,
+          idleTimer: 0,
+          ejectCooldown: 0,
+          magnetTimer: 0,
+          lastDirX: 1,
+          lastDirY: 0,
+          camX: WORLD_CENTER - 210,
+          camY: WORLD_CENTER,
+          camZoom: 0.9
+        };
+
+        players['p2'] = {
+          id: 'p2',
+          name: 'P2 粉星',
+          color: '#f472b6',
+          borderColor: '#fbcfe8',
+          isAI: false,
+          team: gameMode === 'coop' ? 'human' : 'p2',
+          eliminated: false,
+          respawnTimer: 0,
+          idleTimer: 0,
+          ejectCooldown: 0,
+          magnetTimer: 0,
+          lastDirX: -1,
+          lastDirY: 0,
+          camX: WORLD_CENTER + 210,
+          camY: WORLD_CENTER,
+          camZoom: 0.9
+        };
+
+        let aiCount = 0;
+        if (gameMode === 'versus') aiCount = 7;
+        if (gameMode === 'coop') aiCount = 10;
+
+        for (let i = 0; i < aiCount; i++) {
+          const aiId = `ai_${i}`;
+          const color = AI_COLORS[i % AI_COLORS.length];
+          players[aiId] = {
+            id: aiId,
+            name: AI_NAMES[i % AI_NAMES.length],
+            color,
+            borderColor: '#ffffff',
+            isAI: true,
+            team: aiId,
+            eliminated: false,
+            respawnTimer: 0,
+            idleTimer: 0,
+            ejectCooldown: 0,
+            magnetTimer: 0,
+            lastDirX: rand(-1, 1),
+            lastDirY: rand(-1, 1),
+            aiDecisionTimer: 0,
+            aiTargetX: WORLD_CENTER,
+            aiTargetY: WORLD_CENTER
+          };
+        }
+
+        for (let i = 0; i < BASE_FOOD_COUNT; i++) foods.push(spawnFood());
+        for (let i = 0; i < MAGNET_COUNT; i++) magnets.push(spawnMagnet());
+        for (let i = 0; i < BASE_SPIKE_COUNT; i++) spikes.push(spawnSpike());
+
+        // P1 和 P2 出生距离较近（位于中心左右各约210px，相距420px）
+        spawnPlayer('p1', { x: WORLD_CENTER - 210, y: WORLD_CENTER + rand(-80, 80) });
+        spawnPlayer('p2', { x: WORLD_CENTER + 210, y: WORLD_CENTER + rand(-80, 80) });
+
+        // AI 玩家出生
+        for (const id of Object.keys(players)) {
+          if (players[id].isAI) spawnPlayer(id);
+        }
+      }
+
+      function getPlayerCells(ownerId) {
+        return cells.filter(c => c.ownerId === ownerId && !c.dead);
+      }
+
+      function getPlayerTotalMass(ownerId) {
+        return getPlayerCells(ownerId).reduce((s, c) => s + c.mass, 0);
+      }
+
+      function triggerSplit(ownerId) {
+        const p = players[ownerId];
+        if (!p || p.eliminated) return;
+        const myCells = getPlayerCells(ownerId);
+        if (myCells.length === 0 || myCells.length >= MAX_SPLITS) return;
+
+        let currentCount = myCells.length;
+        myCells.sort((a, b) => b.mass - a.mass);
+
+        const dirLen = Math.hypot(p.lastDirX, p.lastDirY) || 1;
+        const dx = p.lastDirX / dirLen;
+        const dy = p.lastDirY / dirLen;
+
+        for (const c of myCells) {
+          if (currentCount >= MAX_SPLITS) break;
+          if (c.mass < MIN_SPLIT_MASS) continue;
+
+          const halfMass = c.mass / 2;
+          c.mass = halfMass;
+          c.radius = massToRadius(c.mass);
+          c.mergeTimer = Math.max(c.mergeTimer, 8 + halfMass * 0.035);
+
+          const launchSpeed = 680 + c.radius * 3.0;
+          const newCell = createCell(
+            ownerId,
+            c.x + dx * (c.radius * 0.8),
+            c.y + dy * (c.radius * 0.8),
+            halfMass,
+            dx * launchSpeed,
+            dy * launchSpeed,
+            8 + halfMass * 0.035
+          );
+          cells.push(newCell);
+          currentCount++;
+        }
+      }
+
+      function triggerEject(ownerId) {
+        const p = players[ownerId];
+        if (!p || p.eliminated) return;
+        const myCells = getPlayerCells(ownerId);
+        if (myCells.length === 0) return;
+
+        const dirLen = Math.hypot(p.lastDirX, p.lastDirY) || 1;
+        const dx = p.lastDirX / dirLen;
+        const dy = p.lastDirY / dirLen;
+
+        let ejectedAny = false;
+        for (const c of myCells) {
+          if (c.mass < MIN_EJECT_MASS) continue;
+          c.mass -= EJECT_COST;
+          c.radius = massToRadius(c.mass);
+
+          const sporeRadius = massToRadius(EJECT_GAIN);
+          const launchSpeed = 720;
+          spores.push({
+            x: c.x + dx * (c.radius + sporeRadius + 4),
+            y: c.y + dy * (c.radius + sporeRadius + 4),
+            vx: dx * launchSpeed,
+            vy: dy * launchSpeed,
+            mass: EJECT_GAIN,
+            radius: sporeRadius,
+            color: p.color,
+            ownerId,
+            pickupDelay: 0.22
+          });
+          ejectedAny = true;
+        }
+        return ejectedAny;
+      }
+
+      // 键盘事件
+      window.addEventListener('keydown', (e) => {
+        const preventCodes = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
+        if (preventCodes.includes(e.code)) e.preventDefault();
+
+        if (gameOver) return;
+        const wasDown = keys.has(e.code);
+        keys.add(e.code);
+
+        // 重置对应玩家空闲时间
+        if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyF'].includes(e.code)) {
+          players['p1'].idleTimer = 0;
+        }
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyK', 'KeyL'].includes(e.code)) {
+          players['p2'].idleTimer = 0;
+        }
+
+        if (wasDown || e.repeat) return;
+
+        // 分身：P1 按 F，P2 按 K
+        if (e.code === 'KeyF') triggerSplit('p1');
+        if (e.code === 'KeyK') triggerSplit('p2');
+
+        // 吐孢子：P1 按 E，P2 按 L（按下瞬间立即吐一次，长按连吐）
+        if (e.code === 'KeyE' && players['p1'].ejectCooldown <= 0) {
+          triggerEject('p1');
+          players['p1'].ejectCooldown = EJECT_INTERVAL;
+        }
+        if (e.code === 'KeyL' && players['p2'].ejectCooldown <= 0) {
+          triggerEject('p2');
+          players['p2'].ejectCooldown = EJECT_INTERVAL;
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        keys.delete(e.code);
+      });
+
+      window.addEventListener('blur', () => {
+        keys.clear();
+      });
+
+      function isPlayerHoldingAnyKey(ownerId) {
+        if (ownerId === 'p1') {
+          return keys.has('KeyW') || keys.has('KeyA') || keys.has('KeyS') || keys.has('KeyD') ||
+                 keys.has('KeyE') || keys.has('KeyF');
+        }
+        if (ownerId === 'p2') {
+          return keys.has('ArrowUp') || keys.has('ArrowDown') || keys.has('ArrowLeft') || keys.has('ArrowRight') ||
+                 keys.has('KeyK') || keys.has('KeyL');
+        }
+        return false;
+      }
+
+      function isHoldingEjectKey(ownerId) {
+        if (ownerId === 'p1') return keys.has('KeyE');
+        if (ownerId === 'p2') return keys.has('KeyL');
+        return false;
+      }
+
+      function getInputDirection(ownerId) {
+        let dx = 0, dy = 0;
+        if (ownerId === 'p1') {
+          if (keys.has('KeyW')) dy -= 1;
+          if (keys.has('KeyS')) dy += 1;
+          if (keys.has('KeyA')) dx -= 1;
+          if (keys.has('KeyD')) dx += 1;
+        } else if (ownerId === 'p2') {
+          if (keys.has('ArrowUp')) dy -= 1;
+          if (keys.has('ArrowDown')) dy += 1;
+          if (keys.has('ArrowLeft')) dx -= 1;
+          if (keys.has('ArrowRight')) dx += 1;
+        }
+        const len = Math.hypot(dx, dy);
+        if (len > 0) {
+          dx /= len;
+          dy /= len;
+          players[ownerId].lastDirX = dx;
+          players[ownerId].lastDirY = dy;
+        }
+        return { dx, dy, moving: len > 0 };
+      }
+
+      function updateAI(ai, dt) {
+        const myCells = getPlayerCells(ai.id);
+        if (myCells.length === 0) return;
+
+        myCells.sort((a, b) => b.mass - a.mass);
+        const main = myCells[0];
+
+        ai.aiDecisionTimer -= dt;
+        if (ai.aiDecisionTimer <= 0) {
+          ai.aiDecisionTimer = rand(0.22, 0.45);
+
+          // 优先跑进安全圈内
+          const distFromCenter = dist(main.x, main.y, WORLD_CENTER, WORLD_CENTER);
+          if (distFromCenter > safeRadius - 80) {
+            ai.aiTargetX = WORLD_CENTER + rand(-120, 120);
+            ai.aiTargetY = WORLD_CENTER + rand(-120, 120);
+          } else {
+            let danger = null;
+            let dangerDist = 400;
+            let prey = null;
+            let preyDist = 480;
+
+            for (const other of cells) {
+              if (other.dead || other.ownerId === ai.id) continue;
+              const d = dist(main.x, main.y, other.x, other.y);
+              if (other.mass > main.mass * EAT_RATIO && d < dangerDist) {
+                danger = other;
+                dangerDist = d;
+              } else if (main.mass > other.mass * EAT_RATIO && d < preyDist) {
+                prey = other;
+                preyDist = d;
+              }
+            }
+
+            if (danger) {
+              const angle = Math.atan2(main.y - danger.y, main.x - danger.x);
+              ai.aiTargetX = clamp(main.x + Math.cos(angle) * 400, 120, WORLD_SIZE - 120);
+              ai.aiTargetY = clamp(main.y + Math.sin(angle) * 400, 120, WORLD_SIZE - 120);
+            } else if (prey) {
+              ai.aiTargetX = prey.x;
+              ai.aiTargetY = prey.y;
+              if (main.mass > prey.mass * 2.3 && preyDist < 260 && myCells.length < 4 && Math.random() < 0.35) {
+                triggerSplit(ai.id);
+              }
+            } else {
+              let bestFood = null;
+              let bestDist = 520;
+              for (let i = 0; i < 40; i++) {
+                const f = foods[Math.floor(Math.random() * foods.length)];
+                if (!f) continue;
+                const d = dist(main.x, main.y, f.x, f.y);
+                if (d < bestDist && dist(f.x, f.y, WORLD_CENTER, WORLD_CENTER) < safeRadius) {
+                  bestDist = d;
+                  bestFood = f;
+                }
+              }
+              if (bestFood) {
+                ai.aiTargetX = bestFood.x;
+                ai.aiTargetY = bestFood.y;
+              } else {
+                const pt = randomPointInSafeZone(120);
+                ai.aiTargetX = pt.x;
+                ai.aiTargetY = pt.y;
+              }
+            }
+          }
+        }
+
+        const dx = ai.aiTargetX - main.x;
+        const dy = ai.aiTargetY - main.y;
+        const len = Math.hypot(dx, dy) || 1;
+        ai.lastDirX = dx / len;
+        ai.lastDirY = dy / len;
+      }
+
+      function showVictory(title, desc, color = '#4ade80') {
+        gameOver = true;
+        victoryTitleEl.textContent = title;
+        victoryTitleEl.style.color = color;
+        victoryDescEl.innerHTML = desc;
+        victoryModal.classList.add('open');
+      }
+
+      function checkVictoryConditions(dt) {
+        if (gameOver) return;
+
+        const isFinalPhase = safeRadius <= FINAL_ZONE_THRESHOLD;
+        const p1Alive = !players['p1'].eliminated;
+        const p2Alive = !players['p2'].eliminated;
+
+        if (gameMode === 'coop') {
+          if (!p1Alive && !p2Alive) {
+            showVictory('💀 全军覆没', '两位玩家均已被淘汰，再接再厉！', '#fb7185');
+            return;
+          }
+          if (isFinalPhase) {
+            const anyAIAlive = Object.values(players).some(p => p.isAI && !p.eliminated);
+            if (!anyAIAlive) {
+              const total = Math.round(getPlayerTotalMass('p1') + getPlayerTotalMass('p2'));
+              showVictory('🤝 双人合作霸屏获胜！', `你们联手清除了所有对手称霸战场！<br>总质量达到 <b>${total}</b>`, '#4ade80');
+              return;
+            }
+          }
+        } else {
+          if (isFinalPhase) {
+            if (p1Alive && !p2Alive) {
+              const anyAIAlive = Object.values(players).some(p => p.isAI && !p.eliminated);
+              if (!anyAIAlive || safeRadius <= MIN_SAFE_RADIUS + 10) {
+                showVictory('🏆 P1 蓝星霸屏获胜！', `P2 已被淘汰，P1 蓝星制霸决赛圈！<br>最终质量：<b>${Math.round(getPlayerTotalMass('p1'))}</b>`, '#38bdf8');
+                return;
+              }
+            } else if (p2Alive && !p1Alive) {
+              const anyAIAlive = Object.values(players).some(p => p.isAI && !p.eliminated);
+              if (!anyAIAlive || safeRadius <= MIN_SAFE_RADIUS + 10) {
+                showVictory('🏆 P2 粉星霸屏获胜！', `P1 已被淘汰，P2 粉星制霸决赛圈！<br>最终质量：<b>${Math.round(getPlayerTotalMass('p2'))}</b>`, '#f472b6');
+                return;
+              }
+            } else if (!p1Alive && !p2Alive) {
+              showVictory('🤖 AI 称霸全场', '两位人类玩家都在决赛圈被淘汰了！', '#facc15');
+              return;
+            }
+          }
+        }
+
+        if (safeRadius <= MIN_SAFE_RADIUS) {
+          finalHoldTimer += dt;
+          if (finalHoldTimer >= 6.0) {
+            const p1M = p1Alive ? getPlayerTotalMass('p1') : 0;
+            const p2M = p2Alive ? getPlayerTotalMass('p2') : 0;
+            if (gameMode === 'coop') {
+              showVictory('🤝 决赛圈霸屏获胜！', `成功坚守到终极决战圈！<br>双人总质量：<b>${Math.round(p1M + p2M)}</b>`, '#4ade80');
+            } else if (p1M >= p2M) {
+              showVictory('🏆 P1 蓝星霸屏获胜！', `终极决战圈质量领先胜出！<br>P1: <b>${Math.round(p1M)}</b> vs P2: <b>${Math.round(p2M)}</b>`, '#38bdf8');
+            } else {
+              showVictory('🏆 P2 粉星霸屏获胜！', `终极决战圈质量领先胜出！<br>P2: <b>${Math.round(p2M)}</b> vs P1: <b>${Math.round(p1M)}</b>`, '#f472b6');
+            }
+          }
+        }
+      }
+
+      function update(dt) {
+        if (gameOver) return;
+
+        // 1. 安全区缩圈
+        if (safeRadius > MIN_SAFE_RADIUS) {
+          safeRadius = Math.max(MIN_SAFE_RADIUS, safeRadius - SHRINK_SPEED * dt);
+        }
+        const isFinalPhase = safeRadius <= FINAL_ZONE_THRESHOLD;
+
+        // 2. 玩家按键空闲检测、连吐冷却、磁铁计时、淘汰/复活逻辑
+        for (const id of Object.keys(players)) {
+          const p = players[id];
+
+          if (p.ejectCooldown > 0) p.ejectCooldown = Math.max(0, p.ejectCooldown - dt);
+          if (p.magnetTimer > 0) p.magnetTimer = Math.max(0, p.magnetTimer - dt);
+
+          if (!p.isAI) {
+            if (isPlayerHoldingAnyKey(id)) {
+              p.idleTimer = 0;
+            } else {
+              p.idleTimer += dt;
+            }
+
+            // 长按持续吐孢子
+            if (isHoldingEjectKey(id) && p.ejectCooldown <= 0) {
+              triggerEject(id);
+              p.ejectCooldown = EJECT_INTERVAL;
+            }
+          }
+
+          if (!p.eliminated && getPlayerCells(id).length === 0) {
+            if (isFinalPhase) {
+              p.eliminated = true;
+            } else {
+              if (p.respawnTimer <= 0) {
+                p.respawnTimer = 3.0;
+              } else {
+                p.respawnTimer -= dt;
+                if (p.respawnTimer <= 0) {
+                  spawnPlayer(id);
+                }
+              }
+            }
+          }
+        }
+
+        // 3. 预先计算每个玩家所有分身的质心（用于 0.3s 无操作时向内聚拢）
+        const centerMap = {};
+        for (const id of Object.keys(players)) {
+          const myCells = getPlayerCells(id);
+          if (myCells.length >= 2) {
+            let totalM = 0, cx = 0, cy = 0;
+            for (const c of myCells) {
+              totalM += c.mass;
+              cx += c.x * c.mass;
+              cy += c.y * c.mass;
+            }
+            centerMap[id] = { x: cx / totalM, y: cy / totalM, count: myCells.length };
+          }
+        }
+
+        // 4. 移动与缩圈伤害
+        const dirMap = {};
+        for (const id of Object.keys(players)) {
+          const p = players[id];
+          if (p.isAI) {
+            updateAI(p, dt);
+            dirMap[id] = { dx: p.lastDirX, dy: p.lastDirY, moving: true };
+          } else {
+            dirMap[id] = getInputDirection(id);
+          }
+        }
+
+        for (const c of cells) {
+          if (c.dead) continue;
+          if (c.mergeTimer > 0) c.mergeTimer = Math.max(0, c.mergeTimer - dt);
+
+          const p = players[c.ownerId];
+          const ctrl = dirMap[c.ownerId];
+          const baseSpeed = 540 / Math.pow(Math.max(15, c.mass), 0.19);
+
+          if (ctrl && ctrl.moving) {
+            c.x += ctrl.dx * baseSpeed * dt;
+            c.y += ctrl.dy * baseSpeed * dt;
+          } else if (!p.isAI && p.idleTimer >= IDLE_MERGE_DELAY && centerMap[c.ownerId]) {
+            const center = centerMap[c.ownerId];
+            const toCenterX = center.x - c.x;
+            const toCenterY = center.y - c.y;
+            const dCenter = Math.hypot(toCenterX, toCenterY);
+            if (dCenter > 2) {
+              const inwardSpeed = baseSpeed * 0.45;
+              c.x += (toCenterX / dCenter) * inwardSpeed * dt;
+              c.y += (toCenterY / dCenter) * inwardSpeed * dt;
+            }
+          }
+
+          c.x += c.vx * dt;
+          c.y += c.vy * dt;
+          const damping = Math.pow(0.03, dt);
+          c.vx *= damping;
+          c.vy *= damping;
+
+          if (c.mass > 220) {
+            c.mass -= c.mass * 0.002 * dt;
+          }
+
+          if (dist(c.x, c.y, WORLD_CENTER, WORLD_CENTER) > safeRadius) {
+            const zoneDamage = Math.max(4, c.mass * 0.065) * dt;
+            c.mass -= zoneDamage;
+            if (c.mass < 8) {
+              c.dead = true;
+              continue;
+            }
+          }
+
+          c.radius = massToRadius(c.mass);
+
+          if (c.x < c.radius) { c.x = c.radius; c.vx = Math.abs(c.vx) * 0.4; }
+          if (c.x > WORLD_SIZE - c.radius) { c.x = WORLD_SIZE - c.radius; c.vx = -Math.abs(c.vx) * 0.4; }
+          if (c.y < c.radius) { c.y = c.radius; c.vy = Math.abs(c.vy) * 0.4; }
+          if (c.y > WORLD_SIZE - c.radius) { c.y = WORLD_SIZE - c.radius; c.vy = -Math.abs(c.vy) * 0.4; }
+        }
+
+        // 5. 己方分身推挤与合体
+        for (let i = 0; i < cells.length; i++) {
+          const a = cells[i];
+          if (a.dead) continue;
+          for (let j = i + 1; j < cells.length; j++) {
+            const b = cells[j];
+            if (b.dead || a.ownerId !== b.ownerId) continue;
+
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const d = Math.hypot(dx, dy);
+            const minDist = a.radius + b.radius;
+
+            if (a.mergeTimer <= 0 && b.mergeTimer <= 0) {
+              const bigR = Math.max(a.radius, b.radius);
+              if (d < bigR * 0.85) {
+                if (a.mass >= b.mass) {
+                  a.mass += b.mass;
+                  a.radius = massToRadius(a.mass);
+                  b.dead = true;
+                } else {
+                  b.mass += a.mass;
+                  b.radius = massToRadius(b.mass);
+                  a.dead = true;
+                  break;
+                }
+              } else if (d < minDist * 1.5 && d > 0.01) {
+                const pull = 65 * dt;
+                a.x += (dx / d) * pull;
+                a.y += (dy / d) * pull;
+                b.x -= (dx / d) * pull;
+                b.y -= (dy / d) * pull;
+              }
+            } else if (d < minDist && d > 0.01) {
+              const overlap = minDist - d;
+              const nx = dx / d;
+              const ny = dy / d;
+              const totalM = a.mass + b.mass;
+              a.x -= nx * overlap * (b.mass / totalM) * 0.7;
+              a.y -= ny * overlap * (b.mass / totalM) * 0.7;
+              b.x += nx * overlap * (a.mass / totalM) * 0.7;
+              b.y += ny * overlap * (a.mass / totalM) * 0.7;
+            }
+          }
+        }
+
+        // 6. 孢子逻辑
+        for (let i = spores.length - 1; i >= 0; i--) {
+          const sp = spores[i];
+          if (sp.pickupDelay > 0) sp.pickupDelay -= dt;
+          sp.x += sp.vx * dt;
+          sp.y += sp.vy * dt;
+          const damp = Math.pow(0.015, dt);
+          sp.vx *= damp;
+          sp.vy *= damp;
+          sp.x = clamp(sp.x, sp.radius, WORLD_SIZE - sp.radius);
+          sp.y = clamp(sp.y, sp.radius, WORLD_SIZE - sp.radius);
+
+          let consumed = false;
+          for (const spike of spikes) {
+            if (dist(sp.x, sp.y, spike.x, spike.y) < spike.radius + sp.radius) {
+              spike.mass += sp.mass;
+              spike.radius = massToRadius(spike.mass);
+              if (spike.mass >= 165) {
+                spike.mass = 95;
+                spike.radius = massToRadius(95);
+                const len = Math.hypot(sp.vx, sp.vy) || 1;
+                const dirX = sp.vx / len;
+                const dirY = sp.vy / len;
+                spikes.push({
+                  x: clamp(spike.x + dirX * 50, 80, WORLD_SIZE - 80),
+                  y: clamp(spike.y + dirY * 50, 80, WORLD_SIZE - 80),
+                  mass: 95,
+                  radius: massToRadius(95),
+                  vx: dirX * 480,
+                  vy: dirY * 480
+                });
+              }
+              spores.splice(i, 1);
+              consumed = true;
+              break;
+            }
+          }
+          if (consumed) continue;
+
+          for (const c of cells) {
+            if (c.dead) continue;
+            if (c.ownerId === sp.ownerId && sp.pickupDelay > 0) continue;
+            if (dist(c.x, c.y, sp.x, sp.y) < c.radius - sp.radius * 0.2) {
+              c.mass += sp.mass;
+              c.radius = massToRadius(c.mass);
+              spores.splice(i, 1);
+              break;
+            }
+          }
+        }
+
+        // 7. 磁铁拾取逻辑
+        for (let i = magnets.length - 1; i >= 0; i--) {
+          const m = magnets[i];
+          if (dist(m.x, m.y, WORLD_CENTER, WORLD_CENTER) > safeRadius) {
+            magnets[i] = spawnMagnet();
+            continue;
+          }
+          for (const c of cells) {
+            if (c.dead) continue;
+            if (dist(c.x, c.y, m.x, m.y) < c.radius + m.radius) {
+              players[c.ownerId].magnetTimer = MAGNET_DURATION;
+              addFloatingText(c.x, c.y - c.radius, '🧲 磁力吸豆 10s!', '#fde047');
+              magnets[i] = spawnMagnet();
+              break;
+            }
+          }
+        }
+
+        // 8. 彩豆吸附（磁铁 Buff）与吞食逻辑
+        const magnetCells = cells.filter(c => !c.dead && players[c.ownerId].magnetTimer > 0);
+        const areaRatio = Math.pow(safeRadius / INITIAL_SAFE_RADIUS, 1.35);
+        const targetFoodCount = Math.max(180, Math.round(BASE_FOOD_COUNT * areaRatio));
+
+        for (let i = foods.length - 1; i >= 0; i--) {
+          const f = foods[i];
+
+          if (magnetCells.length > 0) {
+            let nearest = null;
+            let nearestD = Infinity;
+            for (const mc of magnetCells) {
+              const pullLimit = mc.radius + MAGNET_PULL_RADIUS;
+              const d = dist(f.x, f.y, mc.x, mc.y);
+              if (d < pullLimit && d < nearestD) {
+                nearestD = d;
+                nearest = mc;
+              }
+            }
+            if (nearest && nearestD > 1) {
+              const pullSpeed = 480;
+              f.x += ((nearest.x - f.x) / nearestD) * pullSpeed * dt;
+              f.y += ((nearest.y - f.y) / nearestD) * pullSpeed * dt;
+            }
+          }
+
+          let eaten = false;
+          for (const c of cells) {
+            if (c.dead) continue;
+            if (dist(c.x, c.y, f.x, f.y) < c.radius + 5) {
+              c.mass += f.mass;
+              c.radius = massToRadius(c.mass);
+              eaten = true;
+              break;
+            }
+          }
+
+          if (eaten) {
+            if (foods.length <= targetFoodCount) {
+              foods[i] = spawnFood();
+            } else {
+              foods.splice(i, 1);
+            }
+          } else if (dist(f.x, f.y, WORLD_CENTER, WORLD_CENTER) > safeRadius + 30) {
+            if (foods.length <= targetFoodCount) {
+              foods[i] = spawnFood();
+            } else {
+              foods.splice(i, 1);
+            }
+          }
+        }
+
+        // 9. 绿色刺球逻辑
+        const targetSpikeCount = Math.max(6, Math.round(BASE_SPIKE_COUNT * Math.pow(safeRadius / INITIAL_SAFE_RADIUS, 1.1)));
+        for (let i = spikes.length - 1; i >= 0; i--) {
+          const s = spikes[i];
+          s.x += s.vx * dt;
+          s.y += s.vy * dt;
+          s.vx *= Math.pow(0.02, dt);
+          s.vy *= Math.pow(0.02, dt);
+          s.x = clamp(s.x, s.radius, WORLD_SIZE - s.radius);
+          s.y = clamp(s.y, s.radius, WORLD_SIZE - s.radius);
+
+          if (dist(s.x, s.y, WORLD_CENTER, WORLD_CENTER) > safeRadius + 60) {
+            if (spikes.length <= targetSpikeCount) spikes[i] = spawnSpike();
+            else spikes.splice(i, 1);
+            continue;
+          }
+
+          for (const c of cells) {
+            if (c.dead) continue;
+            if (c.mass > s.mass * 1.15 && dist(c.x, c.y, s.x, s.y) < c.radius - s.radius * 0.25) {
+              const myCells = getPlayerCells(c.ownerId);
+              const gain = 70;
+              c.mass += gain;
+              c.radius = massToRadius(c.mass);
+
+              if (myCells.length < MAX_SPLITS) {
+                const maxNew = MAX_SPLITS - myCells.length;
+                const splitPieces = Math.min(maxNew, Math.max(3, Math.floor(c.mass / 28)));
+                const pieceMass = Math.max(14, Math.floor((c.mass * 0.55) / splitPieces));
+                c.mass -= pieceMass * splitPieces;
+                c.radius = massToRadius(c.mass);
+                c.mergeTimer = 10;
+
+                for (let k = 0; k < splitPieces; k++) {
+                  const angle = (Math.PI * 2 * k) / splitPieces + rand(-0.2, 0.2);
+                  const spd = rand(420, 620);
+                  cells.push(createCell(
+                    c.ownerId,
+                    c.x + Math.cos(angle) * c.radius * 0.6,
+                    c.y + Math.sin(angle) * c.radius * 0.6,
+                    pieceMass,
+                    Math.cos(angle) * spd,
+                    Math.sin(angle) * spd,
+                    10
+                  ));
+                }
+                addFloatingText(c.x, c.y - c.radius, `炸刺! +${gain}质量`, '#4ade80');
+              } else {
+                addFloatingText(c.x, c.y - c.radius, `满刺直吞! +${gain}`, '#4ade80');
+              }
+
+              spikes.splice(i, 1);
+              if (spikes.length < targetSpikeCount) {
+                spikes.push(spawnSpike());
+              }
+              break;
+            }
+          }
+        }
+
+        // 10. 球体之间吞噬判定
+        cells.sort((a, b) => b.mass - a.mass);
+        for (let i = 0; i < cells.length; i++) {
+          const big = cells[i];
+          if (big.dead) continue;
+          const bigPlayer = players[big.ownerId];
+
+          for (let j = i + 1; j < cells.length; j++) {
+            const small = cells[j];
+            if (small.dead || big.ownerId === small.ownerId) continue;
+
+            const smallPlayer = players[small.ownerId];
+            const isTeammate = (bigPlayer.team === smallPlayer.team);
+
+            if (big.mass < small.mass * EAT_RATIO) continue;
+
+            const d = dist(big.x, big.y, small.x, small.y);
+            if (d < big.radius - small.radius * 0.3) {
+              if (isTeammate && getPlayerCells(small.ownerId).length <= 1) {
+                continue;
+              }
+
+              big.mass += small.mass;
+              big.radius = massToRadius(big.mass);
+              small.dead = true;
+
+              const msg = isTeammate ? `合作喂球 +${Math.round(small.mass)}` : `吞噬! +${Math.round(small.mass)}`;
+              addFloatingText(big.x, big.y - big.radius, msg, isTeammate ? '#fde047' : '#fb7185');
+            }
+          }
+        }
+
+        cells = cells.filter(c => !c.dead);
+
+        // 11. 浮动文字
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+          const ft = floatingTexts[i];
+          ft.y -= 42 * dt;
+          ft.life -= dt;
+          if (ft.life <= 0) floatingTexts.splice(i, 1);
+        }
+
+        // 12. 更新自适应摄像机
+        const vpW = Math.max(100, canvas.width / 2);
+        const vpH = Math.max(100, canvas.height);
+        updateCamera('p1', dt, vpW, vpH);
+        updateCamera('p2', dt, vpW, vpH);
+
+        // 13. 更新顶部 HUD & 胜负检测
+        updateHUD();
+        checkVictoryConditions(dt);
+      }
+
+      function updateCamera(ownerId, dt, vpW, vpH) {
+        const p = players[ownerId];
+        const myCells = getPlayerCells(ownerId);
+        if (myCells.length === 0) return;
+
+        let totalMass = 0;
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+
+        for (const c of myCells) {
+          totalMass += c.mass;
+          minX = Math.min(minX, c.x - c.radius);
+          maxX = Math.max(maxX, c.x + c.radius);
+          minY = Math.min(minY, c.y - c.radius);
+          maxY = Math.max(maxY, c.y + c.radius);
+        }
+
+        const centerX = (minX + maxX) / 2;
+        const centerY = (minY + maxY) / 2;
+        const boxW = maxX - minX;
+        const boxH = maxY - minY;
+        const padding = 220;
+
+        const fitZoom = Math.min(vpW / (boxW + padding), vpH / (boxH + padding));
+        const comfortSpan = 600 + Math.sqrt(totalMass) * 32;
+        const comfortZoom = Math.min(vpW, vpH) / comfortSpan;
+        const targetZoom = clamp(Math.min(fitZoom, comfortZoom), 0.1, 1.15);
+
+        const posSmooth = 1 - Math.pow(0.0002, dt);
+        const zoomSmooth = 1 - Math.pow(0.001, dt);
+        p.camX += (centerX - p.camX) * posSmooth;
+        p.camY += (centerY - p.camY) * posSmooth;
+        p.camZoom += (targetZoom - p.camZoom) * zoomSmooth;
+      }
+
+      function updateHUD() {
+        const p1Cells = getPlayerCells('p1');
+        const p2Cells = getPlayerCells('p2');
+        p1MassEl.textContent = Math.round(p1Cells.reduce((s, c) => s + c.mass, 0));
+        p1CountEl.textContent = p1Cells.length;
+        p2MassEl.textContent = Math.round(p2Cells.reduce((s, c) => s + c.mass, 0));
+        p2CountEl.textContent = p2Cells.length;
+
+        if (players['p1'].magnetTimer > 0) {
+          p1MagnetEl.classList.add('active');
+          p1MagnetEl.textContent = `🧲 ${Math.ceil(players['p1'].magnetTimer)}s`;
+        } else {
+          p1MagnetEl.classList.remove('active');
+        }
+
+        if (players['p2'].magnetTimer > 0) {
+          p2MagnetEl.classList.add('active');
+          p2MagnetEl.textContent = `🧲 ${Math.ceil(players['p2'].magnetTimer)}s`;
+        } else {
+          p2MagnetEl.classList.remove('active');
+        }
+
+        if (safeRadius <= MIN_SAFE_RADIUS) {
+          zoneStatusEl.className = 'zone-status danger';
+          zoneStatusEl.textContent = `🔥 终极决战圈！(${Math.max(0, Math.ceil(6 - finalHoldTimer))}s)`;
+        } else if (safeRadius <= FINAL_ZONE_THRESHOLD) {
+          zoneStatusEl.className = 'zone-status danger';
+          zoneStatusEl.textContent = `🔥 决赛圈：禁止复活！半径 ${Math.round(safeRadius)}`;
+        } else {
+          zoneStatusEl.className = 'zone-status';
+          zoneStatusEl.textContent = `缩圈中(可复活) 半径 ${Math.round(safeRadius)}`;
+        }
+      }
+
+      function drawSpike(s) {
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        const spikesNum = 20;
+        const outerR = s.radius;
+        const innerR = s.radius * 0.82;
+
+        ctx.beginPath();
+        for (let i = 0; i < spikesNum * 2; i++) {
+          const r = i % 2 === 0 ? outerR : innerR;
+          const angle = (Math.PI * i) / spikesNum;
+          const px = Math.cos(angle) * r;
+          const py = Math.sin(angle) * r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+
+        ctx.fillStyle = 'rgba(34, 197, 94, 0.88)';
+        ctx.strokeStyle = '#86efac';
+        ctx.lineWidth = 3;
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawMagnet(m, now) {
+        ctx.save();
+        const bob = Math.sin(now * 1.4 + m.phase) * 3;
+        ctx.translate(m.x, m.y + bob);
+
+        ctx.beginPath();
+        ctx.arc(0, 0, m.radius + 4, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.16)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.7)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'butt';
+        ctx.beginPath();
+        ctx.arc(0, -1, 9, 0, Math.PI, false);
+        ctx.strokeStyle = '#ef4444';
+        ctx.stroke();
+
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(-12, -9, 6, 8);
+        ctx.fillRect(6, -9, 6, 8);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(-12, -11, 6, 3);
+        ctx.fillRect(6, -11, 6, 3);
+
+        ctx.restore();
+      }
+
+      function renderViewport(ownerId, vx, vy, vw, vh) {
+        const p = players[ownerId];
+        ctx.save();
+
+        ctx.beginPath();
+        ctx.rect(vx, vy, vw, vh);
+        ctx.clip();
+
+        ctx.fillStyle = '#0d1117';
+        ctx.fillRect(vx, vy, vw, vh);
+
+        ctx.translate(vx + vw / 2, vy + vh / 2);
+        ctx.scale(p.camZoom, p.camZoom);
+        ctx.translate(-p.camX, -p.camY);
+
+        const halfW = (vw / 2) / p.camZoom + 140;
+        const halfH = (vh / 2) / p.camZoom + 140;
+        const minVisX = p.camX - halfW;
+        const maxVisX = p.camX + halfW;
+        const minVisY = p.camY - halfH;
+        const maxVisY = p.camY + halfH;
+
+        // 1. 网格
+        const gridSize = 100;
+        const startX = Math.max(0, Math.floor(minVisX / gridSize) * gridSize);
+        const endX = Math.min(WORLD_SIZE, Math.ceil(maxVisX / gridSize) * gridSize);
+        const startY = Math.max(0, Math.floor(minVisY / gridSize) * gridSize);
+        const endY = Math.min(WORLD_SIZE, Math.ceil(maxVisY / gridSize) * gridSize);
+
+        ctx.strokeStyle = 'rgba(48, 54, 61, 0.55)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let gx = startX; gx <= endX; gx += gridSize) {
+          ctx.moveTo(gx, startY);
+          ctx.lineTo(gx, endY);
+        }
+        for (let gy = startY; gy <= endY; gy += gridSize) {
+          ctx.moveTo(startX, gy);
+          ctx.lineTo(endX, gy);
+        }
+        ctx.stroke();
+
+        // 2. 彩豆
+        const now = performance.now() * 0.004;
+        for (const f of foods) {
+          if (f.x < minVisX || f.x > maxVisX || f.y < minVisY || f.y > maxVisY) continue;
+          const r = (f.mass > 2 ? 7 : 5) + Math.sin(now + f.phase) * 0.8;
+          ctx.fillStyle = f.color;
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 3. 磁铁道具
+        for (const m of magnets) {
+          if (m.x + 30 < minVisX || m.x - 30 > maxVisX || m.y + 30 < minVisY || m.y - 30 > maxVisY) continue;
+          drawMagnet(m, now);
+        }
+
+        // 4. 孢子
+        for (const sp of spores) {
+          if (sp.x < minVisX || sp.x > maxVisX || sp.y < minVisY || sp.y > maxVisY) continue;
+          ctx.fillStyle = sp.color;
+          ctx.beginPath();
+          ctx.arc(sp.x, sp.y, sp.radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#fff';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+
+        // 5. 球体
+        const sortedCells = [...cells].sort((a, b) => a.mass - b.mass);
+        for (const c of sortedCells) {
+          if (c.x + c.radius < minVisX || c.x - c.radius > maxVisX ||
+              c.y + c.radius < minVisY || c.y - c.radius > maxVisY) continue;
+
+          const owner = players[c.ownerId];
+
+          if (owner.magnetTimer > 0) {
+            const pulseR = c.radius + 14 + Math.sin(now * 2.5) * 6;
+            ctx.beginPath();
+            ctx.arc(c.x, c.y, pulseR, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(250, 204, 21, 0.55)';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([8, 6]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, c.radius, 0, Math.PI * 2);
+          ctx.fillStyle = owner.color;
+          ctx.fill();
+
+          ctx.lineWidth = Math.max(2.5, c.radius * 0.06);
+          ctx.strokeStyle = owner.borderColor;
+          ctx.stroke();
+
+          if (c.mergeTimer > 0 && c.ownerId === ownerId) {
+            ctx.beginPath();
+            ctx.arc(c.x, c.y, c.radius * 0.85, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 5]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+
+          const fontSize = clamp(c.radius * 0.38, 11, 34);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = `bold ${fontSize}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.shadowColor = 'rgba(0,0,0,0.75)';
+          ctx.shadowBlur = 4;
+          ctx.fillText(owner.name, c.x, c.y - fontSize * 0.35);
+
+          ctx.font = `600 ${Math.max(10, fontSize * 0.78)}px sans-serif`;
+          ctx.fillText(Math.round(c.mass), c.x, c.y + fontSize * 0.55);
+          ctx.shadowBlur = 0;
+        }
+
+        // 6. 绿刺球
+        for (const s of spikes) {
+          if (s.x + s.radius < minVisX || s.x - s.radius > maxVisX ||
+              s.y + s.radius < minVisY || s.y - s.radius > maxVisY) continue;
+          drawSpike(s);
+        }
+
+        // 7. 安全区外危险遮罩与边界圈
+        ctx.beginPath();
+        ctx.rect(-1000, -1000, WORLD_SIZE + 2000, WORLD_SIZE + 2000);
+        ctx.arc(WORLD_CENTER, WORLD_CENTER, safeRadius, 0, Math.PI * 2, true);
+        ctx.fillStyle = 'rgba(225, 29, 72, 0.22)';
+        ctx.fill('evenodd');
+
+        ctx.beginPath();
+        ctx.arc(WORLD_CENTER, WORLD_CENTER, safeRadius, 0, Math.PI * 2);
+        ctx.strokeStyle = safeRadius <= FINAL_ZONE_THRESHOLD ? '#fb7185' : '#4ade80';
+        ctx.lineWidth = 6 / p.camZoom;
+        ctx.stroke();
+
+        // 世界最外层边界
+        ctx.strokeStyle = '#6e7681';
+        ctx.lineWidth = 8;
+        ctx.strokeRect(0, 0, WORLD_SIZE, WORLD_SIZE);
+
+        // 8. 浮动文字
+        for (const ft of floatingTexts) {
+          if (ft.x < minVisX || ft.x > maxVisX || ft.y < minVisY || ft.y > maxVisY) continue;
+          ctx.globalAlpha = clamp(ft.life / ft.maxLife, 0, 1);
+          ctx.fillStyle = ft.color;
+          ctx.font = 'bold 18px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(ft.text, ft.x, ft.y);
+          ctx.globalAlpha = 1;
+        }
+
+        ctx.restore();
+
+        // 视口标签与聚拢提示
+        ctx.save();
+        ctx.fillStyle = 'rgba(22, 27, 34, 0.78)';
+        ctx.fillRect(vx + 12, vy + 12, 118, 28);
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(vx + 12, vy + 12, 118, 28);
+        ctx.fillStyle = p.color;
+        ctx.font = 'bold 13px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`${p.name} 视角`, vx + 22, vy + 26);
+
+        const myCells = getPlayerCells(ownerId);
+        if (myCells.length >= 2 && p.idleTimer >= IDLE_MERGE_DELAY && !p.eliminated) {
+          ctx.fillStyle = 'rgba(250, 204, 21, 0.9)';
+          ctx.font = 'bold 12px sans-serif';
+          ctx.fillText('● 自动向内聚拢中', vx + 140, vy + 26);
+        }
+
+        // 圈外警告
+        const outOfZone = myCells.some(c => dist(c.x, c.y, WORLD_CENTER, WORLD_CENTER) > safeRadius);
+        if (outOfZone) {
+          ctx.fillStyle = 'rgba(244, 63, 94, 0.92)';
+          ctx.font = 'bold 15px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('⚠️ 处于毒圈外，正在持续损失质量！快向安全区移动', vx + vw / 2, vy + 36);
+        }
+
+        // 阵亡或永久淘汰提示
+        if (p.eliminated) {
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+          ctx.fillRect(vx, vy, vw, vh);
+          ctx.fillStyle = '#fb7185';
+          ctx.font = 'bold 26px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('已被淘汰出局！', vx + vw / 2, vy + vh / 2 - 12);
+          ctx.fillStyle = '#c9d1d9';
+          ctx.font = '16px sans-serif';
+          ctx.fillText('决赛圈阶段已关闭复活', vx + vw / 2, vy + vh / 2 + 22);
+        } else if (myCells.length === 0) {
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+          ctx.fillRect(vx, vy, vw, vh);
+          ctx.fillStyle = '#fff';
+          ctx.font = 'bold 24px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('已被吞噬！', vx + vw / 2, vy + vh / 2 - 20);
+          ctx.fillStyle = p.color;
+          ctx.font = 'bold 18px sans-serif';
+          ctx.fillText(`${Math.ceil(p.respawnTimer)} 秒后安全区复活...`, vx + vw / 2, vy + vh / 2 + 18);
+        }
+        ctx.restore();
+      }
+
+      function renderMinimap(w) {
+        const size = 142;
+        const mx = w / 2 - size / 2;
+        const my = 14;
+
+        ctx.save();
+        ctx.fillStyle = 'rgba(22, 27, 34, 0.88)';
+        ctx.strokeStyle = '#484f58';
+        ctx.lineWidth = 2;
+        ctx.fillRect(mx, my, size, size);
+        ctx.strokeRect(mx, my, size, size);
+
+        const scale = size / WORLD_SIZE;
+
+        ctx.beginPath();
+        ctx.arc(mx + WORLD_CENTER * scale, my + WORLD_CENTER * scale, safeRadius * scale, 0, Math.PI * 2);
+        ctx.strokeStyle = safeRadius <= FINAL_ZONE_THRESHOLD ? '#fb7185' : '#4ade80';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        for (const m of magnets) {
+          ctx.fillStyle = '#fde047';
+          ctx.fillRect(mx + m.x * scale - 1.5, my + m.y * scale - 1.5, 3, 3);
+        }
+
+        for (const s of spikes) {
+          ctx.fillStyle = 'rgba(74, 222, 128, 0.45)';
+          ctx.beginPath();
+          ctx.arc(mx + s.x * scale, my + s.y * scale, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        for (const c of cells) {
+          const p = players[c.ownerId];
+          ctx.fillStyle = p.color;
+          const dotR = clamp(c.radius * scale * 1.6, 2.2, 7.5);
+          ctx.beginPath();
+          ctx.arc(mx + c.x * scale, my + c.y * scale, dotR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+
+      function render() {
+        const rect = canvas.parentElement.getBoundingClientRect();
+        if (canvas.width !== rect.width || canvas.height !== rect.height) {
+          canvas.width = rect.width;
+          canvas.height = rect.height;
+        }
+
+        const w = canvas.width;
+        const h = canvas.height;
+        const halfW = Math.floor(w / 2);
+
+        renderViewport('p1', 0, 0, halfW, h);
+        renderViewport('p2', halfW, 0, w - halfW, h);
+
+        ctx.fillStyle = '#30363d';
+        ctx.fillRect(halfW - 2, 0, 4, h);
+
+        renderMinimap(w);
+      }
+
+      function loop(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        update(dt);
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      modeSelect.addEventListener('change', (e) => {
+        e.target.blur();
+        initGame();
+      });
+      btnRestart.addEventListener('click', (e) => {
+        e.target.blur();
+        initGame();
+      });
+      btnPlayAgain.addEventListener('click', (e) => {
+        e.target.blur();
+        initGame();
+      });
+      btnRules.addEventListener('click', () => rulesModal.classList.add('open'));
+      btnCloseRules.addEventListener('click', () => rulesModal.classList.remove('open'));
+      rulesModal.addEventListener('click', (e) => {
+        if (e.target === rulesModal) rulesModal.classList.remove('open');
+      });
+
+      initGame();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

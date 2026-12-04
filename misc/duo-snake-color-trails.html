@@ -1,0 +1,1078 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>双人贪吃蛇 - 异色尾战</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #131b31;
+      --border: #253256;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --p1: #ef4444;
+      --p1-glow: rgba(239, 68, 68, 0.35);
+      --p2: #3b82f6;
+      --p2-glow: rgba(59, 130, 246, 0.35);
+      --uni: #facc15;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: radial-gradient(circle at top, #16213e 0%, var(--bg) 70%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      user-select: none;
+    }
+
+    .game-wrapper {
+      width: 100%;
+      max-width: 920px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* 顶部 HUD */
+    .hud {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 12px;
+      align-items: stretch;
+    }
+
+    .player-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+    }
+
+    .player-card.p1 {
+      border-left: 4px solid var(--p1);
+      box-shadow: 0 0 18px var(--p1-glow);
+    }
+
+    .player-card.p2 {
+      border-right: 4px solid var(--p2);
+      box-shadow: 0 0 18px var(--p2-glow);
+      flex-direction: row-reverse;
+      text-align: right;
+    }
+
+    .p-info h2 {
+      font-size: 15px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .p2 .p-info h2 {
+      justify-content: flex-end;
+    }
+
+    .badge {
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .p-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .p-stats {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+    }
+
+    .p2 .p-stats {
+      align-items: flex-start;
+    }
+
+    .score-num {
+      font-size: 24px;
+      font-weight: 800;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .p1 .score-num { color: #fca5a5; }
+    .p2 .score-num { color: #93c5fd; }
+
+    .len-num {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .center-controls {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    button, select {
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    button:hover, select:hover {
+      background: #283548;
+      border-color: #475569;
+    }
+
+    button.primary {
+      background: #2563eb;
+      border-color: #3b82f6;
+      font-weight: 600;
+    }
+
+    button.primary:hover {
+      background: #1d4ed8;
+    }
+
+    /* 画布区域 */
+    .canvas-container {
+      position: relative;
+      background: #090e1a;
+      border: 2px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 40 / 26;
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(9, 14, 26, 0.82);
+      backdrop-filter: blur(4px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      gap: 14px;
+      transition: opacity 0.2s ease;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .overlay h1 {
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: 1px;
+    }
+
+    .overlay p {
+      color: var(--muted);
+      font-size: 14px;
+      max-width: 540px;
+      line-height: 1.6;
+    }
+
+    .result-scores {
+      display: flex;
+      gap: 24px;
+      background: rgba(255, 255, 255, 0.05);
+      padding: 12px 24px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+
+    .result-scores div span {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .result-scores div strong {
+      font-size: 22px;
+    }
+
+    /* 底部规则说明 */
+    .rules-bar {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .rules-bar strong {
+      color: var(--text);
+    }
+
+    .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      vertical-align: middle;
+      margin-right: 3px;
+    }
+
+    @media (max-width: 720px) {
+      .hud {
+        grid-template-columns: 1fr;
+      }
+      .player-card.p2 {
+        flex-direction: row;
+        text-align: left;
+      }
+      .p2 .p-info h2 {
+        justify-content: flex-start;
+      }
+      .p2 .p-stats {
+        align-items: flex-end;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<div class="game-wrapper">
+  <!-- 顶部面板 -->
+  <div class="hud">
+    <div class="player-card p1">
+      <div class="p-info">
+        <h2>玩家一 (红蛇) <span class="badge">WASD</span></h2>
+        <div class="p-sub">红身 · 尾3格蓝(可自碰 / 蓝蛇咬中减半)</div>
+      </div>
+      <div class="p-stats">
+        <div class="score-num" id="p1-score">0</div>
+        <div class="len-num">长度: <span id="p1-len">6</span></div>
+      </div>
+    </div>
+
+    <div class="center-controls">
+      <div class="btn-row">
+        <button id="btn-start" class="primary">开始 / 重开</button>
+        <button id="btn-pause">暂停</button>
+        <button id="btn-sound">音效: 开</button>
+      </div>
+      <div class="btn-row">
+        <select id="speed-select" title="移动速度">
+          <option value="145">速度: 慢速</option>
+          <option value="110" selected>速度: 标准</option>
+          <option value="80">速度: 快速</option>
+          <option value="60">速度: 极速</option>
+        </select>
+        <select id="wall-select" title="边界模式">
+          <option value="solid" selected>边界: 撞墙死亡</option>
+          <option value="wrap">边界: 穿墙循环</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="player-card p2">
+      <div class="p-info">
+        <h2><span class="badge">↑↓←→</span> 玩家二 (蓝蛇)</h2>
+        <div class="p-sub">蓝身 · 尾3格红(可自碰 / 红蛇咬中减半)</div>
+      </div>
+      <div class="p-stats">
+        <div class="score-num" id="p2-score">0</div>
+        <div class="len-num">长度: <span id="p2-len">6</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 游戏画布 -->
+  <div class="canvas-container">
+    <canvas id="game-canvas" width="880" height="572"></canvas>
+
+    <!-- 遮罩层 -->
+    <div class="overlay" id="overlay">
+      <h1 id="overlay-title">双人异色尾贪吃蛇</h1>
+      <p id="overlay-desc">
+        玩家一使用 <strong>W A S D</strong>，玩家二使用 <strong>方向键</strong>。<br>
+        触碰自己末尾 3 格异色尾巴完全安全，撞到同色身体会失败；<br>
+        咬中对方末尾 3 格异色尾巴，<strong>对方直接减半，你吃掉对方一半长度！</strong>
+      </p>
+      <div class="result-scores hidden" id="result-scores">
+        <div>
+          <span>玩家一 (红)</span>
+          <strong style="color: #fca5a5;" id="final-p1">0</strong>
+        </div>
+        <div>
+          <span>玩家二 (蓝)</span>
+          <strong style="color: #93c5fd;" id="final-p2">0</strong>
+        </div>
+      </div>
+      <button class="primary" id="overlay-btn" style="padding: 10px 26px; font-size: 15px;">开始游戏 (空格键)</button>
+    </div>
+  </div>
+
+  <!-- 规则图例 -->
+  <div class="rules-bar">
+    <div>
+      <strong>尾巴机制：</strong>每条蛇最后 3 格为对方颜色。撞自己异色尾巴<strong>无事</strong>，撞同色区域<strong>死亡</strong>；咬中对方异色尾巴，<strong>对方直接变为一半长度，自己吃掉该一半长度！</strong>
+    </div>
+    <div>
+      <strong>食物类别：</strong>
+      <span class="dot" style="background:#facc15;"></span>通用(双吃) &nbsp;
+      <span class="dot" style="background:#ef4444;"></span>红色(仅红吃) &nbsp;
+      <span class="dot" style="background:#3b82f6;"></span>蓝色(仅蓝吃)
+    </div>
+    <div>
+      <strong>食物大小：</strong>
+      <strong>小(圆)</strong> +1长/+10分 ·
+      <strong>中(菱)</strong> +2长/+25分 ·
+      <strong>大(星)</strong> +3长/+50分
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('game-canvas');
+  const ctx = canvas.getContext('2d');
+
+  // 网格配置 (40 x 26, 每格 22px -> 880 x 572)
+  const COLS = 40;
+  const ROWS = 26;
+  const CELL = 22;
+
+  // DOM 元素
+  const p1ScoreEl = document.getElementById('p1-score');
+  const p2ScoreEl = document.getElementById('p2-score');
+  const p1LenEl = document.getElementById('p1-len');
+  const p2LenEl = document.getElementById('p2-len');
+  const overlay = document.getElementById('overlay');
+  const overlayTitle = document.getElementById('overlay-title');
+  const overlayDesc = document.getElementById('overlay-desc');
+  const overlayBtn = document.getElementById('overlay-btn');
+  const resultScores = document.getElementById('result-scores');
+  const finalP1El = document.getElementById('final-p1');
+  const finalP2El = document.getElementById('final-p2');
+
+  const btnStart = document.getElementById('btn-start');
+  const btnPause = document.getElementById('btn-pause');
+  const btnSound = document.getElementById('btn-sound');
+  const speedSelect = document.getElementById('speed-select');
+  const wallSelect = document.getElementById('wall-select');
+
+  // 食物配置
+  const FOOD_TYPES = {
+    universal: { label: '通用', color: '#facc15', glow: 'rgba(250, 204, 21, 0.55)' },
+    red:       { label: '红专属', color: '#ef4444', glow: 'rgba(239, 68, 68, 0.55)' },
+    blue:      { label: '蓝专属', color: '#3b82f6', glow: 'rgba(59, 130, 246, 0.55)' }
+  };
+
+  const FOOD_SIZES = {
+    small:  { grow: 1, points: 10, radius: 5 },
+    medium: { grow: 2, points: 25, radius: 7.5 },
+    large:  { grow: 3, points: 50, radius: 9.5 }
+  };
+
+  // 游戏状态
+  let state = 'idle'; // idle | playing | paused | gameover
+  let p1 = null;
+  let p2 = null;
+  let foods = [];
+  let effects = [];
+  let lastTick = 0;
+  let animFrameId = null;
+  let soundEnabled = true;
+
+  // Web Audio 简易音效
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  let audioCtx = null;
+
+  function playBeep(freq, duration, type = 'sine', volume = 0.08) {
+    if (!soundEnabled) return;
+    try {
+      if (!audioCtx) audioCtx = new AudioCtx();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    } catch (_) {}
+  }
+
+  function createSnake(id, startX, startY, dirX, dirY) {
+    const segments = [];
+    // 初始长度 6：前 3 格主色，后 3 格对方色
+    for (let i = 0; i < 6; i++) {
+      segments.push({ x: startX - dirX * i, y: startY - dirY * i });
+    }
+    return {
+      id,
+      segments,
+      dir: { x: dirX, y: dirY },
+      dirQueue: [],
+      pendingGrowth: 0,
+      score: 0,
+      biteCooldown: 0,
+      mainColor: id === 1 ? '#ef4444' : '#3b82f6',
+      mainDark: id === 1 ? '#b91c1c' : '#1d4ed8',
+      tailColor: id === 1 ? '#3b82f6' : '#ef4444',
+      tailDark: id === 1 ? '#1d4ed8' : '#b91c1c'
+    };
+  }
+
+  function initGame() {
+    p1 = createSnake(1, 8, Math.floor(ROWS / 2), 1, 0);
+    p2 = createSnake(2, COLS - 9, Math.floor(ROWS / 2), -1, 0);
+    foods = [];
+    effects = [];
+    spawnInitialFoods();
+    updateHUD();
+    state = 'playing';
+    overlay.classList.add('hidden');
+    resultScores.classList.add('hidden');
+    btnPause.textContent = '暂停';
+    lastTick = performance.now();
+  }
+
+  function isCellOccupied(x, y) {
+    for (const s of p1.segments) if (s.x === x && s.y === y) return true;
+    for (const s of p2.segments) if (s.x === x && s.y === y) return true;
+    for (const f of foods) if (f.x === x && f.y === y) return true;
+    return false;
+  }
+
+  function randomFoodSize() {
+    const r = Math.random();
+    if (r < 0.5) return 'small';
+    if (r < 0.82) return 'medium';
+    return 'large';
+  }
+
+  function spawnFood(type) {
+    let attempts = 0;
+    while (attempts < 300) {
+      const x = Math.floor(Math.random() * COLS);
+      const y = Math.floor(Math.random() * ROWS);
+      if (!isCellOccupied(x, y)) {
+        foods.push({
+          x,
+          y,
+          type,
+          size: randomFoodSize(),
+          born: performance.now()
+        });
+        return;
+      }
+      attempts++;
+    }
+  }
+
+  function spawnInitialFoods() {
+    ['universal', 'universal', 'red', 'red', 'blue', 'blue'].forEach(t => spawnFood(t));
+    const extraTypes = ['universal', 'red', 'blue'];
+    spawnFood(extraTypes[Math.floor(Math.random() * 3)]);
+    spawnFood(extraTypes[Math.floor(Math.random() * 3)]);
+  }
+
+  function ensureFoodBalance() {
+    const counts = { universal: 0, red: 0, blue: 0 };
+    foods.forEach(f => counts[f.type]++);
+    while (counts.universal < 2) { spawnFood('universal'); counts.universal++; }
+    while (counts.red < 2) { spawnFood('red'); counts.red++; }
+    while (counts.blue < 2) { spawnFood('blue'); counts.blue++; }
+    while (foods.length < 8) {
+      const types = ['universal', 'red', 'blue'];
+      spawnFood(types[Math.floor(Math.random() * types.length)]);
+    }
+  }
+
+  function addFloatingText(gridX, gridY, text, color) {
+    effects.push({
+      kind: 'text',
+      x: (gridX + 0.5) * CELL,
+      y: (gridY + 0.5) * CELL,
+      text,
+      color,
+      life: 1.0
+    });
+  }
+
+  function addParticles(gridX, gridY, color, count = 10) {
+    const cx = (gridX + 0.5) * CELL;
+    const cy = (gridY + 0.5) * CELL;
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const speed = 1.2 + Math.random() * 2.4;
+      effects.push({
+        kind: 'particle',
+        x: cx,
+        y: cy,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        color,
+        life: 1.0
+      });
+    }
+  }
+
+  function updateHUD() {
+    p1ScoreEl.textContent = p1.score;
+    p2ScoreEl.textContent = p2.score;
+    p1LenEl.textContent = p1.segments.length;
+    p2LenEl.textContent = p2.segments.length;
+  }
+
+  function getNextHead(snake) {
+    if (snake.dirQueue.length > 0) {
+      snake.dir = snake.dirQueue.shift();
+    }
+    let nx = snake.segments[0].x + snake.dir.x;
+    let ny = snake.segments[0].y + snake.dir.y;
+    let hitWall = false;
+
+    if (wallSelect.value === 'wrap') {
+      nx = (nx + COLS) % COLS;
+      ny = (ny + ROWS) % ROWS;
+    } else {
+      if (nx < 0 || nx >= COLS || ny < 0 || ny >= ROWS) {
+        hitWall = true;
+      }
+    }
+    return { x: nx, y: ny, hitWall };
+  }
+
+  function canEatFood(snake, food) {
+    if (food.type === 'universal') return true;
+    if (snake.id === 1 && food.type === 'red') return true;
+    if (snake.id === 2 && food.type === 'blue') return true;
+    return false;
+  }
+
+  // 咬尾处理：对方变为一半长度(最低保留4格以维持头+3格异色尾)，自己吃掉对方一半长度
+  function applyHalfTailBite(attacker, victim, victimPreLen, hitX, hitY) {
+    const stolenLen = Math.max(1, Math.floor(victimPreLen / 2));
+    const victimNewLen = Math.max(4, Math.ceil(victimPreLen / 2));
+
+    // 截断被咬方后半段，并生成消散粒子
+    const severed = victim.segments.splice(victimNewLen);
+    for (const seg of severed) {
+      addParticles(seg.x, seg.y, victim.mainColor, 4);
+    }
+    victim.pendingGrowth = 0;
+
+    // 攻击方吃掉对方一半长度并加分
+    attacker.pendingGrowth += stolenLen;
+    attacker.score += stolenLen * 15;
+    attacker.biteCooldown = 4;
+
+    const textColor = attacker.id === 1 ? '#fca5a5' : '#93c5fd';
+    addFloatingText(hitX, hitY, `吞噬半身 +${stolenLen}长!`, textColor);
+    addParticles(hitX, hitY, attacker.mainColor, 14);
+    playBeep(820, 0.16, 'square', 0.1);
+  }
+
+  function step() {
+    if (state !== 'playing') return;
+
+    if (p1.biteCooldown > 0) p1.biteCooldown--;
+    if (p2.biteCooldown > 0) p2.biteCooldown--;
+
+    const next1 = getNextHead(p1);
+    const next2 = getNextHead(p2);
+
+    let p1Dead = next1.hitWall;
+    let p2Dead = next2.hitWall;
+    let p1Reason = next1.hitWall ? '玩家一撞墙了' : '';
+    let p2Reason = next2.hitWall ? '玩家二撞墙了' : '';
+
+    // 迎头相撞或对穿头部
+    const headToHead = !p1Dead && !p2Dead && (
+      (next1.x === next2.x && next1.y === next2.y) ||
+      (next1.x === p2.segments[0].x && next1.y === p2.segments[0].y &&
+       next2.x === p1.segments[0].x && next2.y === p1.segments[0].y)
+    );
+
+    if (headToHead) {
+      p1Dead = true;
+      p2Dead = true;
+      p1Reason = '双蛇迎头相撞';
+      p2Reason = '双蛇迎头相撞';
+    }
+
+    // 食物检测
+    const eatFoodFor = (snake, nextPos, dead) => {
+      if (dead) return;
+      const idx = foods.findIndex(f => f.x === nextPos.x && f.y === nextPos.y && canEatFood(snake, f));
+      if (idx !== -1) {
+        const food = foods[idx];
+        const sizeCfg = FOOD_SIZES[food.size];
+        snake.pendingGrowth += sizeCfg.grow;
+        snake.score += sizeCfg.points;
+        foods.splice(idx, 1);
+        addFloatingText(nextPos.x, nextPos.y, `+${sizeCfg.points}`, FOOD_TYPES[food.type].color);
+        addParticles(nextPos.x, nextPos.y, FOOD_TYPES[food.type].color, food.size === 'large' ? 14 : 8);
+        playBeep(food.size === 'large' ? 660 : food.size === 'medium' ? 520 : 420, 0.09, 'triangle');
+      }
+    };
+
+    eatFoodFor(p1, next1, p1Dead);
+    eatFoodFor(p2, next2, p2Dead);
+
+    // 推进蛇身
+    const advanceBody = (snake, nextPos, dead) => {
+      if (dead) return [...snake.segments];
+      const arr = [...snake.segments];
+      if (snake.pendingGrowth > 0) {
+        snake.pendingGrowth--;
+      } else {
+        arr.pop();
+      }
+      arr.unshift({ x: nextPos.x, y: nextPos.y });
+      return arr;
+    };
+
+    const nextSegs1 = advanceBody(p1, next1, p1Dead);
+    const nextSegs2 = advanceBody(p2, next2, p2Dead);
+
+    // 1. 自身碰撞：最后 3 格异色尾巴安全，其余同色身体致命
+    if (!p1Dead) {
+      const safeStart1 = Math.max(1, nextSegs1.length - 3);
+      for (let i = 1; i < safeStart1; i++) {
+        if (nextSegs1[i].x === next1.x && nextSegs1[i].y === next1.y) {
+          p1Dead = true;
+          p1Reason = '玩家一撞到了自己的红色身体';
+          break;
+        }
+      }
+    }
+
+    if (!p2Dead) {
+      const safeStart2 = Math.max(1, nextSegs2.length - 3);
+      for (let i = 1; i < safeStart2; i++) {
+        if (nextSegs2[i].x === next2.x && nextSegs2[i].y === next2.y) {
+          p2Dead = true;
+          p2Reason = '玩家二撞到了自己的蓝色身体';
+          break;
+        }
+      }
+    }
+
+    // 2. 对方碰撞：撞对方主色身体死亡；咬对方最后 3 格异色尾巴可触发减半吞噬
+    let p1AteP2Tail = false;
+    let p2AteP1Tail = false;
+
+    if (!p1Dead) {
+      const p2TailStart = Math.max(1, nextSegs2.length - 3);
+      for (let i = 0; i < p2TailStart; i++) {
+        if (nextSegs2[i].x === next1.x && nextSegs2[i].y === next1.y) {
+          p1Dead = true;
+          p1Reason = '玩家一撞到了玩家二的蓝色身体';
+          break;
+        }
+      }
+      if (!p1Dead && p1.biteCooldown === 0) {
+        for (let i = p2TailStart; i < nextSegs2.length; i++) {
+          if (nextSegs2[i].x === next1.x && nextSegs2[i].y === next1.y) {
+            p1AteP2Tail = true;
+            break;
+          }
+        }
+      }
+    }
+
+    if (!p2Dead) {
+      const p1TailStart = Math.max(1, nextSegs1.length - 3);
+      for (let i = 0; i < p1TailStart; i++) {
+        if (nextSegs1[i].x === next2.x && nextSegs1[i].y === next2.y) {
+          p2Dead = true;
+          p2Reason = '玩家二撞到了玩家一的红色身体';
+          break;
+        }
+      }
+      if (!p2Dead && p2.biteCooldown === 0) {
+        for (let i = p1TailStart; i < nextSegs1.length; i++) {
+          if (nextSegs1[i].x === next2.x && nextSegs1[i].y === next2.y) {
+            p2AteP1Tail = true;
+            break;
+          }
+        }
+      }
+    }
+
+    // 应用位置
+    if (!p1Dead) p1.segments = nextSegs1;
+    if (!p2Dead) p2.segments = nextSegs2;
+
+    // 同步记录双方咬尾前长度，避免同一回合互咬时数值互相干扰
+    const p1LenBeforeBite = p1.segments.length;
+    const p2LenBeforeBite = p2.segments.length;
+
+    if (p1AteP2Tail && !p1Dead && !p2Dead) {
+      applyHalfTailBite(p1, p2, p2LenBeforeBite, next1.x, next1.y);
+    }
+
+    if (p2AteP1Tail && !p1Dead && !p2Dead) {
+      applyHalfTailBite(p2, p1, p1LenBeforeBite, next2.x, next2.y);
+    }
+
+    ensureFoodBalance();
+    updateHUD();
+
+    if (p1Dead || p2Dead) {
+      endGame(p1Dead, p2Dead, p1Reason, p2Reason);
+    }
+  }
+
+  function endGame(p1Dead, p2Dead, p1Reason, p2Reason) {
+    state = 'gameover';
+    playBeep(180, 0.3, 'sawtooth', 0.12);
+
+    let title = '';
+    let desc = '';
+
+    if (p1Dead && p2Dead) {
+      if (p1.score > p2.score) {
+        title = '同时出局 · 玩家一(红)积分领先获胜！';
+      } else if (p2.score > p1.score) {
+        title = '同时出局 · 玩家二(蓝)积分领先获胜！';
+      } else {
+        title = '平局！';
+      }
+      desc = `${p1Reason}${p1Reason !== p2Reason ? '；' + p2Reason : ''}`;
+    } else if (p1Dead) {
+      title = '玩家二 (蓝蛇) 获胜！';
+      desc = p1Reason;
+    } else {
+      title = '玩家一 (红蛇) 获胜！';
+      desc = p2Reason;
+    }
+
+    overlayTitle.textContent = title;
+    overlayDesc.textContent = desc;
+    finalP1El.textContent = `${p1.score} 分 (${p1.segments.length}格)`;
+    finalP2El.textContent = `${p2.score} 分 (${p2.segments.length}格)`;
+    resultScores.classList.remove('hidden');
+    overlayBtn.textContent = '再来一局 (空格键)';
+    overlay.classList.remove('hidden');
+  }
+
+  function drawGrid() {
+    ctx.fillStyle = '#090e1a';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = 0; x <= COLS; x++) {
+      ctx.moveTo(x * CELL, 0);
+      ctx.lineTo(x * CELL, canvas.height);
+    }
+    for (let y = 0; y <= ROWS; y++) {
+      ctx.moveTo(0, y * CELL);
+      ctx.lineTo(canvas.width, y * CELL);
+    }
+    ctx.stroke();
+  }
+
+  function drawStar(cx, cy, spikes, outerR, innerR) {
+    let rot = (Math.PI / 2) * 3;
+    const step = Math.PI / spikes;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - outerR);
+    for (let i = 0; i < spikes; i++) {
+      ctx.lineTo(cx + Math.cos(rot) * outerR, cy + Math.sin(rot) * outerR);
+      rot += step;
+      ctx.lineTo(cx + Math.cos(rot) * innerR, cy + Math.sin(rot) * innerR);
+      rot += step;
+    }
+    ctx.closePath();
+  }
+
+  function drawFoods(now) {
+    for (const f of foods) {
+      const cfg = FOOD_TYPES[f.type];
+      const sCfg = FOOD_SIZES[f.size];
+      const cx = (f.x + 0.5) * CELL;
+      const cy = (f.y + 0.5) * CELL;
+      const pulse = 1 + Math.sin(now * 0.006 + f.x) * 0.1;
+
+      ctx.save();
+      ctx.shadowColor = cfg.glow;
+      ctx.shadowBlur = f.size === 'large' ? 14 : 8;
+      ctx.fillStyle = cfg.color;
+
+      if (f.size === 'small') {
+        ctx.beginPath();
+        ctx.arc(cx, cy, sCfg.radius * pulse, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (f.size === 'medium') {
+        const r = sCfg.radius * pulse;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - r);
+        ctx.lineTo(cx + r, cy);
+        ctx.lineTo(cx, cy + r);
+        ctx.lineTo(cx - r, cy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      } else {
+        drawStar(cx, cy, 5, sCfg.radius * pulse, sCfg.radius * 0.48 * pulse);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawSnake(snake, now) {
+    const len = snake.segments.length;
+    const tailStart = Math.max(1, len - 3);
+
+    for (let i = len - 1; i >= 0; i--) {
+      const seg = snake.segments[i];
+      const isHead = i === 0;
+      const isTail3 = i >= tailStart;
+
+      const x = seg.x * CELL;
+      const y = seg.y * CELL;
+      const pad = isHead ? 1.5 : isTail3 ? 2.5 : 2;
+      const w = CELL - pad * 2;
+      const h = CELL - pad * 2;
+      const r = isHead ? 6 : 5;
+
+      ctx.save();
+      ctx.fillStyle = isTail3 ? snake.tailColor : snake.mainColor;
+
+      if (isTail3) {
+        ctx.shadowColor = snake.tailColor;
+        ctx.shadowBlur = 6 + Math.sin(now * 0.008) * 3;
+      }
+
+      ctx.beginPath();
+      ctx.roundRect(x + pad, y + pad, w, h, r);
+      ctx.fill();
+
+      ctx.strokeStyle = isTail3 ? '#ffffffaa' : snake.mainDark;
+      ctx.lineWidth = isTail3 ? 1.4 : 1.2;
+      ctx.stroke();
+
+      if (isHead) {
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#ffffff';
+        const cx = x + CELL / 2;
+        const cy = y + CELL / 2;
+        const dx = snake.dir.x;
+        const dy = snake.dir.y;
+        const perpX = -dy;
+        const perpY = dx;
+
+        const eye1X = cx + dx * 3.5 + perpX * 4;
+        const eye1Y = cy + dy * 3.5 + perpY * 4;
+        const eye2X = cx + dx * 3.5 - perpX * 4;
+        const eye2Y = cy + dy * 3.5 - perpY * 4;
+
+        ctx.beginPath();
+        ctx.arc(eye1X, eye1Y, 2.4, 0, Math.PI * 2);
+        ctx.arc(eye2X, eye2Y, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(eye1X + dx * 0.8, eye1Y + dy * 0.8, 1.2, 0, Math.PI * 2);
+        ctx.arc(eye2X + dx * 0.8, eye2Y + dy * 0.8, 1.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawEffects() {
+    for (let i = effects.length - 1; i >= 0; i--) {
+      const ef = effects[i];
+      ef.life -= 0.025;
+      if (ef.life <= 0) {
+        effects.splice(i, 1);
+        continue;
+      }
+      ctx.save();
+      ctx.globalAlpha = ef.life;
+      if (ef.kind === 'particle') {
+        ef.x += ef.vx;
+        ef.y += ef.vy;
+        ctx.fillStyle = ef.color;
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, 2.8 * ef.life, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (ef.kind === 'text') {
+        ef.y -= 0.75;
+        ctx.fillStyle = ef.color;
+        ctx.font = 'bold 14px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(ef.text, ef.x, ef.y);
+      }
+      ctx.restore();
+    }
+  }
+
+  function loop(now) {
+    const interval = Number(speedSelect.value);
+    if (state === 'playing' && now - lastTick >= interval) {
+      lastTick = now;
+      step();
+    }
+
+    drawGrid();
+    drawFoods(now);
+    if (p1 && p2) {
+      drawSnake(p1, now);
+      drawSnake(p2, now);
+    }
+    drawEffects();
+
+    animFrameId = requestAnimationFrame(loop);
+  }
+
+  function enqueueDir(snake, nx, ny) {
+    if (state !== 'playing') return;
+    const lastDir = snake.dirQueue.length > 0
+      ? snake.dirQueue[snake.dirQueue.length - 1]
+      : snake.dir;
+    if (lastDir.x + nx === 0 && lastDir.y + ny === 0) return;
+    if (lastDir.x === nx && lastDir.y === ny) return;
+    if (snake.dirQueue.length < 2) {
+      snake.dirQueue.push({ x: nx, y: ny });
+    }
+  }
+
+  function togglePause() {
+    if (state === 'playing') {
+      state = 'paused';
+      btnPause.textContent = '继续';
+      overlayTitle.textContent = '游戏已暂停';
+      overlayDesc.textContent = '按空格键或点击下方按钮继续对战';
+      resultScores.classList.add('hidden');
+      overlayBtn.textContent = '继续游戏';
+      overlay.classList.remove('hidden');
+    } else if (state === 'paused') {
+      state = 'playing';
+      btnPause.textContent = '暂停';
+      overlay.classList.add('hidden');
+      lastTick = performance.now();
+    }
+  }
+
+  window.addEventListener('keydown', (e) => {
+    const key = e.key;
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(key)) {
+      e.preventDefault();
+    }
+
+    if (key === ' ') {
+      if (state === 'idle' || state === 'gameover') {
+        initGame();
+      } else {
+        togglePause();
+      }
+      return;
+    }
+
+    // 玩家一: WASD
+    switch (key.toLowerCase()) {
+      case 'w': enqueueDir(p1, 0, -1); break;
+      case 's': enqueueDir(p1, 0, 1); break;
+      case 'a': enqueueDir(p1, -1, 0); break;
+      case 'd': enqueueDir(p1, 1, 0); break;
+    }
+
+    // 玩家二: 方向键
+    switch (key) {
+      case 'ArrowUp':    enqueueDir(p2, 0, -1); break;
+      case 'ArrowDown':  enqueueDir(p2, 0, 1); break;
+      case 'ArrowLeft':  enqueueDir(p2, -1, 0); break;
+      case 'ArrowRight': enqueueDir(p2, 1, 0); break;
+    }
+  });
+
+  btnStart.addEventListener('click', initGame);
+  overlayBtn.addEventListener('click', () => {
+    if (state === 'paused') togglePause();
+    else initGame();
+  });
+  btnPause.addEventListener('click', togglePause);
+  btnSound.addEventListener('click', () => {
+    soundEnabled = !soundEnabled;
+    btnSound.textContent = soundEnabled ? '音效: 开' : '音效: 关';
+  });
+
+  p1 = createSnake(1, 8, Math.floor(ROWS / 2), 1, 0);
+  p2 = createSnake(2, COLS - 9, Math.floor(ROWS / 2), -1, 0);
+  spawnInitialFoods();
+  animFrameId = requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

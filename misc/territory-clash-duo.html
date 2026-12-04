@@ -1,0 +1,2063 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>暗域微光 · 双人领地争夺</title>
+  <style>
+    :root {
+      --bg: #060911;
+      --panel: #111827;
+      --border: #283552;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --p1: #38bdf8;
+      --p2: #fb7185;
+      --gold: #fbbf24;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #131d33 0%, var(--bg) 72%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 12px 16px;
+      gap: 10px;
+    }
+
+    .topbar {
+      width: 100%;
+      max-width: 1120px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 17px;
+      letter-spacing: 0.5px;
+      background: linear-gradient(90deg, var(--p1), #ffffff, var(--p2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .badge {
+      font-size: 12px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #1c2740;
+      border: 1px solid #35476e;
+      color: var(--gold);
+      font-weight: 700;
+    }
+
+    .seed-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .seed-controls label {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .seed-controls input {
+      width: 155px;
+      background: #080c16;
+      border: 1px solid #344468;
+      color: var(--text);
+      padding: 5px 8px;
+      border-radius: 6px;
+      font-family: monospace;
+      font-size: 12px;
+      outline: none;
+    }
+
+    .seed-controls input:focus {
+      border-color: var(--p1);
+    }
+
+    button, .btn-upload {
+      background: #1f2d4a;
+      color: var(--text);
+      border: 1px solid #3c5385;
+      padding: 5px 11px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    button:hover, .btn-upload:hover {
+      background: #2b3e66;
+      border-color: #6082c7;
+    }
+
+    button.primary {
+      background: linear-gradient(135deg, #2563eb, #0284c7);
+      border-color: #38bdf8;
+    }
+
+    button.mini {
+      padding: 3px 8px;
+      font-size: 11px;
+    }
+
+    .hud-grid {
+      width: 100%;
+      max-width: 1120px;
+      display: grid;
+      grid-template-columns: 1fr 1.25fr 1fr;
+      gap: 10px;
+    }
+
+    .player-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .player-card.p1 {
+      border-left: 4px solid var(--p1);
+    }
+
+    .player-card.p2 {
+      border-right: 4px solid var(--p2);
+    }
+
+    .p-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .p-identity {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .avatar-thumb {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid #fff;
+      background: #1e293b;
+      flex-shrink: 0;
+    }
+
+    .avatar-thumb.p1 {
+      border-color: var(--p1);
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.45);
+    }
+
+    .avatar-thumb.p2 {
+      border-color: var(--p2);
+      box-shadow: 0 0 8px rgba(251, 113, 133, 0.45);
+    }
+
+    .avatar-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .p-stats {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .p-stats strong {
+      color: var(--text);
+      font-size: 14px;
+    }
+
+    .p-keys {
+      font-size: 11px;
+      color: #8293b3;
+    }
+
+    .progress-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 7px;
+    }
+
+    .progress-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .bar-track {
+      height: 15px;
+      width: 100%;
+      background: #060911;
+      border: 1px solid #334366;
+      border-radius: 999px;
+      overflow: hidden;
+      display: flex;
+    }
+
+    .bar-p1 {
+      height: 100%;
+      background: linear-gradient(90deg, #0284c7, var(--p1));
+      transition: width 0.25s ease;
+    }
+
+    .bar-dark {
+      height: 100%;
+      flex: 1;
+      background: #060911;
+    }
+
+    .bar-p2 {
+      height: 100%;
+      background: linear-gradient(90deg, var(--p2), #e11d48);
+      transition: width 0.25s ease;
+    }
+
+    .stage-wrap {
+      position: relative;
+      background: #04060b;
+      border: 2px solid #2d3c5e;
+      border-radius: 12px;
+      padding: 6px;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.75);
+    }
+
+    canvas {
+      display: block;
+      border-radius: 8px;
+      background: #05070c;
+    }
+
+    .legend {
+      width: 100%;
+      max-width: 1120px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      justify-content: center;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      display: inline-block;
+    }
+
+    .modal-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(5, 8, 16, 0.86);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      border-radius: 12px;
+      z-index: 20;
+    }
+
+    .modal-overlay.show {
+      display: flex;
+    }
+
+    .modal {
+      background: #111829;
+      border: 1px solid #3b4f7d;
+      border-radius: 14px;
+      padding: 24px 30px;
+      text-align: center;
+      max-width: 440px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.85);
+    }
+
+    .modal h2 {
+      margin: 0 0 10px;
+      font-size: 22px;
+    }
+
+    .modal p {
+      margin: 6px 0;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .modal .actions {
+      margin-top: 18px;
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <h1>暗域微光 · 双人领地争夺</h1>
+      <span class="badge" id="metaBadge">加载中...</span>
+    </div>
+    <div class="seed-controls">
+      <label for="seedInput">种子 (Seed):</label>
+      <input type="text" id="seedInput" />
+      <button id="btnLoadSeed">按种子生成</button>
+      <button class="primary" id="btnNextLevel">随机新关卡 (时间戳)</button>
+    </div>
+  </div>
+
+  <div class="hud-grid">
+    <!-- 玩家一卡片 -->
+    <div class="player-card p1">
+      <div class="p-top">
+        <div class="p-identity">
+          <img id="p1AvatarPreview" class="avatar-thumb p1" alt="蓝方头像" />
+          <div>
+            <div style="color: var(--p1);">玩家一 (蓝方 · 左下)</div>
+            <div id="p1Status" style="font-size:11px; color:#cbd5e1;">准备就绪</div>
+          </div>
+        </div>
+        <div class="avatar-actions">
+          <label class="btn-upload mini" for="p1AvatarInput">上传头像</label>
+          <input type="file" id="p1AvatarInput" accept="image/*" />
+          <button class="mini" id="p1AvatarReset" title="恢复默认">重置</button>
+        </div>
+      </div>
+      <div class="p-stats">
+        <span>蓝色碎片: <strong id="p1Shards" style="color: var(--p1);">0</strong></span>
+        <span>领地占领: <strong id="p1Territory">0</strong> 格 (<span id="p1Pct">0%</span>)</span>
+      </div>
+      <div class="p-keys">WASD 移动 · [空格] 任务互动 / 放置3×3领地 (E亦可)</div>
+    </div>
+
+    <!-- 中央进度条 -->
+    <div class="progress-card">
+      <div class="progress-labels">
+        <span style="color: var(--p1);" id="lblP1Bar">蓝 0%</span>
+        <span id="lblLitTotal">全图点亮: 0 / 0 (0%)</span>
+        <span style="color: var(--p2);" id="lblP2Bar">红 0%</span>
+      </div>
+      <div class="bar-track">
+        <div class="bar-p1" id="barP1" style="width: 0%;"></div>
+        <div class="bar-dark"></div>
+        <div class="bar-p2" id="barP2" style="width: 0%;"></div>
+      </div>
+      <div style="text-align:center; font-size:11px; color:var(--muted);">
+        撞到怪物后怪物消散且自己僵直3秒 · 点亮全部地面即可获胜
+      </div>
+    </div>
+
+    <!-- 玩家二卡片 -->
+    <div class="player-card p2">
+      <div class="p-top">
+        <div class="avatar-actions">
+          <label class="btn-upload mini" for="p2AvatarInput">上传头像</label>
+          <input type="file" id="p2AvatarInput" accept="image/*" />
+          <button class="mini" id="p2AvatarReset" title="恢复默认">重置</button>
+        </div>
+        <div class="p-identity" style="text-align:right;">
+          <div>
+            <div style="color: var(--p2);">玩家二 (红方 · 右上)</div>
+            <div id="p2Status" style="font-size:11px; color:#cbd5e1;">准备就绪</div>
+          </div>
+          <img id="p2AvatarPreview" class="avatar-thumb p2" alt="红方头像" />
+        </div>
+      </div>
+      <div class="p-stats">
+        <span>领地占领: <strong id="p2Territory">0</strong> 格 (<span id="p2Pct">0%</span>)</span>
+        <span>红色碎片: <strong id="p2Shards" style="color: var(--p2);">0</strong></span>
+      </div>
+      <div class="p-keys" style="text-align:right;">↑↓←→ 移动 · [回车] 任务互动 / 放置3×3领地 (右Shift亦可)</div>
+    </div>
+  </div>
+
+  <div class="stage-wrap">
+    <canvas id="gameCanvas" width="960" height="640"></canvas>
+    <div class="modal-overlay" id="victoryModal">
+      <div class="modal">
+        <h2 id="winnerTitle">全图已被点亮！</h2>
+        <p id="winnerSummary"></p>
+        <p id="winnerDetails"></p>
+        <div class="actions">
+          <button id="btnReplaySeed">重玩本关种子</button>
+          <button class="primary" id="btnModalNext">下一关 (新时间戳)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="legend">
+    <div class="legend-item"><span class="dot" style="background:#c084fc;"></span>① 祭坛充能(站立2秒)</div>
+    <div class="legend-item"><span class="dot" style="background:#fbbf24;"></span>② 封印破除(连按5次)</div>
+    <div class="legend-item"><span class="dot" style="background:#22d3ee;"></span>③ 微光收集(拾取3光灵)</div>
+    <div class="legend-item"><span class="dot" style="background:#fde047;"></span>④ 能量接力(限时跑向终点)</div>
+    <div class="legend-item"><span class="dot" style="background:#34d399;"></span>⑤ 晶石搬运(搬至底座)</div>
+    <div class="legend-item"><span class="dot" style="background:#f472b6;"></span>⑥ 脉冲同步(绿区按键2次)</div>
+    <div class="legend-item"><span class="dot" style="background:#ff2e55; border-radius:50%;"></span>暗影怪物(撞击后怪物消散·玩家僵直3秒)</div>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      /* ========================================================================
+       * 1. 确定性随机数引擎 (Seeded PRNG)
+       * ======================================================================== */
+      class SeededRNG {
+        constructor(seedStr) {
+          this.seedStr = String(seedStr);
+          this.state = SeededRNG.hashString(this.seedStr);
+        }
+
+        static hashString(str) {
+          let h = 2166136261 >>> 0;
+          for (let i = 0; i < str.length; i++) {
+            h ^= str.charCodeAt(i);
+            h = Math.imul(h, 16777619);
+          }
+          return h >>> 0 || 1;
+        }
+
+        next() {
+          let t = (this.state += 0x6d2b79f5);
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        }
+
+        float(min, max) {
+          return min + this.next() * (max - min);
+        }
+
+        int(min, max) {
+          return Math.floor(this.float(min, max + 1));
+        }
+
+        chance(p) {
+          return this.next() < p;
+        }
+
+        pick(arr) {
+          return arr[Math.floor(this.next() * arr.length)];
+        }
+
+        shuffle(arr) {
+          const copy = arr.slice();
+          for (let i = copy.length - 1; i > 0; i--) {
+            const j = Math.floor(this.next() * (i + 1));
+            [copy[i], copy[j]] = [copy[j], copy[i]];
+          }
+          return copy;
+        }
+      }
+
+      /* ========================================================================
+       * 2. 用户头像管理 (支持上传、自动居中裁剪压缩与本地记忆)
+       * ======================================================================== */
+      const avatars = {
+        1: { img: null, dataUrl: null },
+        2: { img: null, dataUrl: null }
+      };
+
+      function createDefaultAvatarDataUrl(playerId) {
+        const c = document.createElement("canvas");
+        c.width = 96;
+        c.height = 96;
+        const g = c.getContext("2d");
+        g.fillStyle = playerId === 1 ? "#0284c7" : "#e11d48";
+        g.fillRect(0, 0, 96, 96);
+        g.fillStyle = "#ffffff";
+        g.font = "bold 38px sans-serif";
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.fillText(playerId === 1 ? "P1" : "P2", 48, 50);
+        return c.toDataURL("image/png");
+      }
+
+      function applyAvatarDataUrl(playerId, dataUrl, save = true) {
+        const preview = document.getElementById(`p${playerId}AvatarPreview`);
+        if (!dataUrl) {
+          avatars[playerId].img = null;
+          avatars[playerId].dataUrl = null;
+          preview.src = createDefaultAvatarDataUrl(playerId);
+          if (save) {
+            try { localStorage.removeItem(`dark_territory_avatar_p${playerId}`); } catch (_) {}
+          }
+          return;
+        }
+
+        const img = new Image();
+        img.onload = () => {
+          avatars[playerId].img = img;
+          avatars[playerId].dataUrl = dataUrl;
+          preview.src = dataUrl;
+          if (save) {
+            try { localStorage.setItem(`dark_territory_avatar_p${playerId}`, dataUrl); } catch (_) {}
+          }
+        };
+        img.src = dataUrl;
+      }
+
+      function handleAvatarFile(playerId, file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const rawImg = new Image();
+          rawImg.onload = () => {
+            // 居中正方形裁剪并压缩至 128x128，提升渲染性能
+            const size = 128;
+            const c = document.createElement("canvas");
+            c.width = size;
+            c.height = size;
+            const g = c.getContext("2d");
+            const minSide = Math.min(rawImg.width, rawImg.height);
+            const sx = (rawImg.width - minSide) / 2;
+            const sy = (rawImg.height - minSide) / 2;
+            g.drawImage(rawImg, sx, sy, minSide, minSide, 0, 0, size, size);
+            applyAvatarDataUrl(playerId, c.toDataURL("image/png"), true);
+          };
+          rawImg.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      function initAvatars() {
+        [1, 2].forEach((pid) => {
+          let saved = null;
+          try { saved = localStorage.getItem(`dark_territory_avatar_p${pid}`); } catch (_) {}
+          applyAvatarDataUrl(pid, saved, false);
+
+          document.getElementById(`p${pid}AvatarInput`).addEventListener("change", (e) => {
+            if (e.target.files && e.target.files[0]) {
+              handleAvatarFile(pid, e.target.files[0]);
+              e.target.value = "";
+            }
+          });
+          document.getElementById(`p${pid}AvatarReset`).addEventListener("click", () => {
+            applyAvatarDataUrl(pid, null, true);
+          });
+        });
+      }
+
+      /* ========================================================================
+       * 3. 抽象化地图生成系统 (DifficultyProfile + Strategies + MapPipeline)
+       * ======================================================================== */
+      const TILE = {
+        FLOOR: 0,
+        WALL: 1
+      };
+
+      class DifficultyProfile {
+        static fromSeed(rng) {
+          const roll = rng.next();
+          if (roll < 0.25) {
+            return {
+              id: "MILD",
+              name: "温和",
+              cols: 23,
+              rows: 15,
+              monsterCount: rng.int(4, 5),
+              monsterSpeed: 1.75,
+              torchMoveRadius: 4.5,
+              torchIdleRadius: 1.5,
+              initialTasks: 10
+            };
+          } else if (roll < 0.6) {
+            return {
+              id: "NORMAL",
+              name: "标准",
+              cols: 25,
+              rows: 17,
+              monsterCount: rng.int(6, 7),
+              monsterSpeed: 2.15,
+              torchMoveRadius: 4.1,
+              torchIdleRadius: 1.35,
+              initialTasks: 11
+            };
+          } else if (roll < 0.85) {
+            return {
+              id: "HARD",
+              name: "险恶",
+              cols: 27,
+              rows: 19,
+              monsterCount: rng.int(8, 10),
+              monsterSpeed: 2.55,
+              torchMoveRadius: 3.7,
+              torchIdleRadius: 1.2,
+              initialTasks: 12
+            };
+          } else {
+            return {
+              id: "ABYSS",
+              name: "深渊",
+              cols: 29,
+              rows: 19,
+              monsterCount: rng.int(10, 12),
+              monsterSpeed: 2.85,
+              torchMoveRadius: 3.4,
+              torchIdleRadius: 1.05,
+              initialTasks: 13
+            };
+          }
+        }
+      }
+
+      class MapArchetypeStrategy {
+        generate(cols, rows, rng) {
+          throw new Error("Must implement generate()");
+        }
+      }
+
+      class RuinsStrategy extends MapArchetypeStrategy {
+        constructor() {
+          super();
+          this.name = "古代遗迹";
+        }
+        generate(cols, rows, rng) {
+          const grid = Array.from({ length: rows }, () => Array(cols).fill(TILE.WALL));
+          const rooms = [];
+          for (let i = 0; i < 28; i++) {
+            const w = rng.int(3, 6);
+            const h = rng.int(3, 5);
+            const x = rng.int(1, cols - w - 2);
+            const y = rng.int(1, rows - h - 2);
+            rooms.push({ x, y, w, h, cx: Math.floor(x + w / 2), cy: Math.floor(y + h / 2) });
+            for (let ry = y; ry < y + h; ry++) {
+              for (let rx = x; rx < x + w; rx++) {
+                grid[ry][rx] = TILE.FLOOR;
+              }
+            }
+            if (w >= 4 && h >= 4 && rng.chance(0.55)) {
+              grid[y + 1][x + 1] = TILE.WALL;
+              if (rng.chance(0.5)) grid[y + h - 2][x + w - 2] = TILE.WALL;
+            }
+          }
+          for (let i = 1; i < rooms.length; i++) {
+            const a = rooms[i - 1];
+            const b = rooms[i];
+            let x = a.cx;
+            let y = a.cy;
+            while (x !== b.cx) {
+              grid[y][x] = TILE.FLOOR;
+              x += x < b.cx ? 1 : -1;
+            }
+            while (y !== b.cy) {
+              grid[y][x] = TILE.FLOOR;
+              y += y < b.cy ? 1 : -1;
+            }
+          }
+          return grid;
+        }
+      }
+
+      class CavernStrategy extends MapArchetypeStrategy {
+        constructor() {
+          super();
+          this.name = "幽暗洞窟";
+        }
+        generate(cols, rows, rng) {
+          const fillProb = rng.float(0.38, 0.46);
+          let grid = Array.from({ length: rows }, (_, y) =>
+            Array.from({ length: cols }, (_, x) => {
+              if (x === 0 || y === 0 || x === cols - 1 || y === rows - 1) return TILE.WALL;
+              return rng.chance(fillProb) ? TILE.WALL : TILE.FLOOR;
+            })
+          );
+          for (let step = 0; step < 4; step++) {
+            const next = Array.from({ length: rows }, () => Array(cols).fill(TILE.WALL));
+            for (let y = 1; y < rows - 1; y++) {
+              for (let x = 1; x < cols - 1; x++) {
+                let walls = 0;
+                for (let dy = -1; dy <= 1; dy++) {
+                  for (let dx = -1; dx <= 1; dx++) {
+                    if (grid[y + dy][x + dx] === TILE.WALL) walls++;
+                  }
+                }
+                next[y][x] = walls >= 5 ? TILE.WALL : TILE.FLOOR;
+              }
+            }
+            grid = next;
+          }
+          return grid;
+        }
+      }
+
+      class BraidedMazeStrategy extends MapArchetypeStrategy {
+        constructor() {
+          super();
+          this.name = "交织迷宫";
+        }
+        generate(cols, rows, rng) {
+          const grid = Array.from({ length: rows }, () => Array(cols).fill(TILE.WALL));
+          const startX = 1;
+          const startY = rows - 2;
+          const stack = [[startX, startY]];
+          grid[startY][startX] = TILE.FLOOR;
+          const dirs = [[0, -2], [2, 0], [0, 2], [-2, 0]];
+
+          while (stack.length > 0) {
+            const [cx, cy] = stack[stack.length - 1];
+            const shuffled = rng.shuffle(dirs);
+            let carved = false;
+            for (const [dx, dy] of shuffled) {
+              const nx = cx + dx;
+              const ny = cy + dy;
+              if (nx > 0 && nx < cols - 1 && ny > 0 && ny < rows - 1 && grid[ny][nx] === TILE.WALL) {
+                grid[cy + dy / 2][cx + dx / 2] = TILE.FLOOR;
+                grid[ny][nx] = TILE.FLOOR;
+                stack.push([nx, ny]);
+                carved = true;
+                break;
+              }
+            }
+            if (!carved) stack.pop();
+          }
+
+          for (let y = 1; y < rows - 1; y++) {
+            for (let x = 1; x < cols - 1; x++) {
+              if (grid[y][x] === TILE.WALL && rng.chance(0.26)) {
+                const horiz = grid[y][x - 1] === TILE.FLOOR && grid[y][x + 1] === TILE.FLOOR;
+                const vert = grid[y - 1][x] === TILE.FLOOR && grid[y + 1][x] === TILE.FLOOR;
+                if (horiz || vert) grid[y][x] = TILE.FLOOR;
+              }
+            }
+          }
+          return grid;
+        }
+      }
+
+      class MapPipeline {
+        static build(seedStr) {
+          const rng = new SeededRNG(seedStr);
+          const difficulty = DifficultyProfile.fromSeed(rng);
+          const strategy = rng.pick([new RuinsStrategy(), new CavernStrategy(), new BraidedMazeStrategy()]);
+          const { cols, rows } = difficulty;
+          const grid = strategy.generate(cols, rows, rng);
+
+          const p1Spawn = { x: 1, y: rows - 2 };
+          const p2Spawn = { x: cols - 2, y: 1 };
+          MapPipeline.clearZone(grid, p1Spawn.x, p1Spawn.y, 1, cols, rows);
+          MapPipeline.clearZone(grid, p2Spawn.x, p2Spawn.y, 1, cols, rows);
+          MapPipeline.ensureConnectivity(grid, cols, rows, p1Spawn);
+
+          const floors = [];
+          for (let y = 1; y < rows - 1; y++) {
+            for (let x = 1; x < cols - 1; x++) {
+              if (grid[y][x] === TILE.FLOOR) floors.push({ x, y });
+            }
+          }
+
+          const distP1 = MapPipeline.computeDistanceMap(grid, cols, rows, p1Spawn);
+          const distP2 = MapPipeline.computeDistanceMap(grid, cols, rows, p2Spawn);
+
+          return {
+            seedStr,
+            rng,
+            difficulty,
+            archetypeName: strategy.name,
+            cols,
+            rows,
+            grid,
+            floors,
+            p1Spawn,
+            p2Spawn,
+            distP1,
+            distP2
+          };
+        }
+
+        static clearZone(grid, cx, cy, radius, cols, rows) {
+          for (let dy = -radius; dy <= radius; dy++) {
+            for (let dx = -radius; dx <= radius; dx++) {
+              const x = cx + dx;
+              const y = cy + dy;
+              if (x > 0 && x < cols - 1 && y > 0 && y < rows - 1) {
+                grid[y][x] = TILE.FLOOR;
+              }
+            }
+          }
+        }
+
+        static ensureConnectivity(grid, cols, rows, origin) {
+          const flood = () => {
+            const visited = Array.from({ length: rows }, () => Array(cols).fill(false));
+            const q = [[origin.x, origin.y]];
+            visited[origin.y][origin.x] = true;
+            const comp = [];
+            while (q.length > 0) {
+              const [x, y] = q.shift();
+              comp.push([x, y]);
+              for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+                const nx = x + dx;
+                const ny = y + dy;
+                if (nx > 0 && nx < cols - 1 && ny > 0 && ny < rows - 1 && !visited[ny][nx] && grid[ny][nx] === TILE.FLOOR) {
+                  visited[ny][nx] = true;
+                  q.push([nx, ny]);
+                }
+              }
+            }
+            return { visited, comp };
+          };
+
+          while (true) {
+            const { visited, comp } = flood();
+            let unvisitedTile = null;
+            for (let y = 1; y < rows - 1; y++) {
+              for (let x = 1; x < cols - 1; x++) {
+                if (grid[y][x] === TILE.FLOOR && !visited[y][x]) {
+                  unvisitedTile = [x, y];
+                  break;
+                }
+              }
+              if (unvisitedTile) break;
+            }
+            if (!unvisitedTile) break;
+
+            let best = comp[0];
+            let bestDist = Infinity;
+            for (const c of comp) {
+              const d = Math.abs(c[0] - unvisitedTile[0]) + Math.abs(c[1] - unvisitedTile[1]);
+              if (d < bestDist) {
+                bestDist = d;
+                best = c;
+              }
+            }
+            let [cx, cy] = best;
+            const [tx, ty] = unvisitedTile;
+            while (cx !== tx) {
+              grid[cy][cx] = TILE.FLOOR;
+              cx += cx < tx ? 1 : -1;
+            }
+            while (cy !== ty) {
+              grid[cy][cx] = TILE.FLOOR;
+              cy += cy < ty ? 1 : -1;
+            }
+          }
+        }
+
+        static computeDistanceMap(grid, cols, rows, start) {
+          const dist = Array.from({ length: rows }, () => Array(cols).fill(Infinity));
+          const q = [[start.x, start.y]];
+          dist[start.y][start.x] = 0;
+          while (q.length > 0) {
+            const [x, y] = q.shift();
+            for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+              const nx = x + dx;
+              const ny = y + dy;
+              if (nx > 0 && nx < cols - 1 && ny > 0 && ny < rows - 1 && grid[ny][nx] === TILE.FLOOR && dist[ny][nx] === Infinity) {
+                dist[ny][nx] = dist[y][x] + 1;
+                q.push([nx, ny]);
+              }
+            }
+          }
+          return dist;
+        }
+      }
+
+      /* ========================================================================
+       * 4. 6类局部任务工厂 (高对比配色)
+       * ======================================================================== */
+      const TASK_TYPES = {
+        ALTAR: { id: "ALTAR", name: "祈祷祭坛", color: "#c084fc" },
+        SHATTER: { id: "SHATTER", name: "封印破除", color: "#fbbf24" },
+        WISP: { id: "WISP", name: "微光收集", color: "#22d3ee" },
+        RELAY: { id: "RELAY", name: "能量接力", color: "#fde047" },
+        CARRY: { id: "CARRY", name: "晶石搬运", color: "#34d399" },
+        PULSE: { id: "PULSE", name: "脉冲同步", color: "#f472b6" }
+      };
+      const TASK_TYPE_KEYS = Object.keys(TASK_TYPES);
+
+      class TaskFactory {
+        static create(typeKey, tx, ty, mapData) {
+          const rng = mapData.rng;
+          const id = `${typeKey}_${tx}_${ty}_${Math.floor(rng.next() * 1e6)}`;
+          const base = {
+            id,
+            type: typeKey,
+            meta: TASK_TYPES[typeKey],
+            x: tx,
+            y: ty,
+            completed: false,
+            ownerId: null,
+            progress: 0
+          };
+
+          if (typeKey === "ALTAR") {
+            return { ...base, duration: 2.0 };
+          }
+          if (typeKey === "SHATTER") {
+            return { ...base, hits: 0, targetHits: 5 };
+          }
+          if (typeKey === "WISP") {
+            const candidates = mapData.floors.filter((f) => {
+              const d = Math.abs(f.x - tx) + Math.abs(f.y - ty);
+              return d >= 1 && d <= 3;
+            });
+            const picked = rng.shuffle(candidates).slice(0, 3);
+            while (picked.length < 3) picked.push({ x: tx, y: ty });
+            return {
+              ...base,
+              activated: false,
+              wisps: picked.map((p) => ({ x: p.x, y: p.y, collected: false }))
+            };
+          }
+          if (typeKey === "RELAY") {
+            const candidates = mapData.floors.filter((f) => {
+              const d = Math.abs(f.x - tx) + Math.abs(f.y - ty);
+              return d >= 4 && d <= 7;
+            });
+            const target = candidates.length ? rng.pick(candidates) : { x: tx, y: ty };
+            return {
+              ...base,
+              activated: false,
+              timer: 0,
+              maxTime: 7.0,
+              targetX: target.x,
+              targetY: target.y
+            };
+          }
+          if (typeKey === "CARRY") {
+            const candidates = mapData.floors.filter((f) => {
+              const d = Math.abs(f.x - tx) + Math.abs(f.y - ty);
+              return d >= 3 && d <= 6;
+            });
+            const socket = candidates.length ? rng.pick(candidates) : { x: tx, y: ty };
+            return {
+              ...base,
+              carriedBy: null,
+              socketX: socket.x,
+              socketY: socket.y
+            };
+          }
+          if (typeKey === "PULSE") {
+            return {
+              ...base,
+              hits: 0,
+              targetHits: 2,
+              phase: rng.float(0, Math.PI * 2),
+              speed: 3.1
+            };
+          }
+          return base;
+        }
+      }
+
+      /* ========================================================================
+       * 5. 游戏主控与状态更新
+       * ======================================================================== */
+      const canvas = document.getElementById("gameCanvas");
+      const ctx = canvas.getContext("2d");
+      const lightCanvas = document.createElement("canvas");
+      const lightCtx = lightCanvas.getContext("2d");
+
+      const keysDown = new Set();
+      const justPressed = new Set();
+
+      window.addEventListener("keydown", (e) => {
+        if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
+          if (document.activeElement.tagName !== "INPUT") {
+            e.preventDefault();
+          }
+        }
+        if (!keysDown.has(e.code)) justPressed.add(e.code);
+        keysDown.add(e.code);
+      });
+
+      window.addEventListener("keyup", (e) => {
+        keysDown.delete(e.code);
+      });
+
+      let game = null;
+      let lastTime = performance.now();
+
+      function createGame(seedStr) {
+        const map = MapPipeline.build(seedStr);
+        const tileSize = Math.floor(Math.min(980 / map.cols, 620 / map.rows));
+        canvas.width = map.cols * tileSize;
+        canvas.height = map.rows * tileSize;
+        lightCanvas.width = canvas.width;
+        lightCanvas.height = canvas.height;
+
+        const territory = Array.from({ length: map.rows }, () => Array(map.cols).fill(null));
+        const litTiles = Array.from({ length: map.rows }, () => Array(map.cols).fill(false));
+
+        const players = [
+          {
+            id: 1,
+            name: "玩家一",
+            color: "#38bdf8",
+            x: map.p1Spawn.x + 0.5,
+            y: map.p1Spawn.y + 0.5,
+            radius: 0.32,
+            speed: 4.5,
+            shards: 0,
+            territoryCount: 0,
+            moving: false,
+            torchRadius: map.difficulty.torchIdleRadius,
+            echoLights: [],
+            stunTimer: 0,
+            invulnTimer: 0,
+            carryingTaskId: null,
+            prompt: "",
+            statusText: "探索中",
+            controls: {
+              up: "KeyW",
+              down: "KeyS",
+              left: "KeyA",
+              right: "KeyD",
+              action: ["Space"],
+              place: ["KeyE"]
+            }
+          },
+          {
+            id: 2,
+            name: "玩家二",
+            color: "#fb7185",
+            x: map.p2Spawn.x + 0.5,
+            y: map.p2Spawn.y + 0.5,
+            radius: 0.32,
+            speed: 4.5,
+            shards: 0,
+            territoryCount: 0,
+            moving: false,
+            torchRadius: map.difficulty.torchIdleRadius,
+            echoLights: [],
+            stunTimer: 0,
+            invulnTimer: 0,
+            carryingTaskId: null,
+            prompt: "",
+            statusText: "探索中",
+            controls: {
+              up: "ArrowUp",
+              down: "ArrowDown",
+              left: "ArrowLeft",
+              right: "ArrowRight",
+              action: ["Enter", "NumpadEnter"],
+              place: ["ShiftRight", "Slash"]
+            }
+          }
+        ];
+
+        const monsterCandidates = map.rng.shuffle(
+          map.floors.filter((f) => map.distP1[f.y][f.x] >= 5 && map.distP2[f.y][f.x] >= 5)
+        );
+        const monsters = [];
+        for (let i = 0; i < Math.min(map.difficulty.monsterCount, monsterCandidates.length); i++) {
+          const pos = monsterCandidates[i];
+          const angle = map.rng.float(0, Math.PI * 2);
+          monsters.push({
+            x: pos.x + 0.5,
+            y: pos.y + 0.5,
+            vx: Math.cos(angle),
+            vy: Math.sin(angle),
+            radius: 0.31,
+            baseSpeed: map.difficulty.monsterSpeed * map.rng.float(0.88, 1.15),
+            wanderTimer: map.rng.float(0.6, 2.2)
+          });
+        }
+
+        const tasks = [];
+        spawnTasks(map, tasks, litTiles, map.difficulty.initialTasks, true);
+
+        game = {
+          map,
+          tileSize,
+          territory,
+          litTiles,
+          players,
+          monsters,
+          tasks,
+          floats: [],
+          particles: [],
+          taskRespawnTimer: 0,
+          litFloorCount: 0,
+          totalFloorCount: map.floors.length,
+          finished: false,
+          time: 0
+        };
+
+        document.getElementById("seedInput").value = seedStr;
+        document.getElementById("metaBadge").textContent = `${map.archetypeName} · 难度：${map.difficulty.name}`;
+        document.getElementById("victoryModal").classList.remove("show");
+        updateHUD();
+      }
+
+      function spawnTasks(map, tasks, litTiles, targetCount, ensureAllSix = false) {
+        const occupied = new Set(tasks.map((t) => `${t.x},${t.y}`));
+        occupied.add(`${map.p1Spawn.x},${map.p1Spawn.y}`);
+        occupied.add(`${map.p2Spawn.x},${map.p2Spawn.y}`);
+
+        let pool = map.floors.filter((f) => !occupied.has(`${f.x},${f.y}`) && !litTiles[f.y][f.x]);
+        if (pool.length < targetCount) {
+          pool = map.floors.filter((f) => !occupied.has(`${f.x},${f.y}`));
+        }
+        pool = map.rng.shuffle(pool);
+
+        let idx = 0;
+        if (ensureAllSix) {
+          for (const typeKey of TASK_TYPE_KEYS) {
+            if (idx >= pool.length || tasks.length >= targetCount) break;
+            const f = pool[idx++];
+            tasks.push(TaskFactory.create(typeKey, f.x, f.y, map));
+            occupied.add(`${f.x},${f.y}`);
+          }
+        }
+
+        while (tasks.length < targetCount && idx < pool.length) {
+          const f = pool[idx++];
+          const typeKey = map.rng.pick(TASK_TYPE_KEYS);
+          tasks.push(TaskFactory.create(typeKey, f.x, f.y, map));
+        }
+      }
+
+      function addFloatText(x, y, text, color) {
+        game.floats.push({ x, y, text, color, life: 1.4, maxLife: 1.4 });
+      }
+
+      function spawnBurstParticles(x, y, color, count = 14) {
+        for (let i = 0; i < count; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 1.2 + Math.random() * 2.8;
+          game.particles.push({
+            x,
+            y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            color,
+            life: 0.45 + Math.random() * 0.25,
+            maxLife: 0.7
+          });
+        }
+      }
+
+      function isWall(gx, gy) {
+        if (gx < 0 || gy < 0 || gx >= game.map.cols || gy >= game.map.rows) return true;
+        return game.map.grid[gy][gx] === TILE.WALL;
+      }
+
+      function collidesWithWalls(cx, cy, r) {
+        const minX = Math.floor(cx - r);
+        const maxX = Math.floor(cx + r);
+        const minY = Math.floor(cy - r);
+        const maxY = Math.floor(cy + r);
+        for (let gy = minY; gy <= maxY; gy++) {
+          for (let gx = minX; gx <= maxX; gx++) {
+            if (isWall(gx, gy)) {
+              const closestX = Math.max(gx, Math.min(cx, gx + 1));
+              const closestY = Math.max(gy, Math.min(cy, gy + 1));
+              const distSq = (cx - closestX) ** 2 + (cy - closestY) ** 2;
+              if (distSq < r * r) return true;
+            }
+          }
+        }
+        return false;
+      }
+
+      function moveCircleWithSlide(entity, dx, dy) {
+        const r = entity.radius;
+        const nx = entity.x + dx;
+        if (!collidesWithWalls(nx, entity.y, r)) entity.x = nx;
+        const ny = entity.y + dy;
+        if (!collidesWithWalls(entity.x, ny, r)) entity.y = ny;
+      }
+
+      function completeTask(task, player) {
+        if (task.completed) return;
+        task.completed = true;
+        if (player.carryingTaskId === task.id) player.carryingTaskId = null;
+        player.shards += 1;
+        addFloatText(player.x, player.y - 0.55, `+1 ${player.id === 1 ? "蓝" : "红"}色碎片`, player.color);
+      }
+
+      function tryPlaceTerritory(player) {
+        if (player.stunTimer > 0) return false;
+        if (player.shards <= 0) {
+          addFloatText(player.x, player.y - 0.55, "没有碎片!", "#cbd5e1");
+          return false;
+        }
+
+        const cx = Math.floor(player.x);
+        const cy = Math.floor(player.y);
+        let unlitFloorIn3x3 = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const gx = cx + dx;
+            const gy = cy + dy;
+            if (gx >= 0 && gy >= 0 && gx < game.map.cols && gy < game.map.rows) {
+              if (game.map.grid[gy][gx] === TILE.FLOOR && !game.litTiles[gy][gx]) {
+                unlitFloorIn3x3++;
+              }
+            }
+          }
+        }
+
+        if (unlitFloorIn3x3 === 0) {
+          addFloatText(player.x, player.y - 0.55, "附近3×3已点亮", "#fbbf24");
+          return false;
+        }
+
+        player.shards -= 1;
+        let newlyClaimed = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const gx = cx + dx;
+            const gy = cy + dy;
+            if (gx >= 0 && gy >= 0 && gx < game.map.cols && gy < game.map.rows) {
+              if (!game.litTiles[gy][gx]) {
+                game.litTiles[gy][gx] = true;
+                if (game.map.grid[gy][gx] === TILE.FLOOR) {
+                  game.litFloorCount++;
+                  game.territory[gy][gx] = player.id;
+                  player.territoryCount++;
+                  newlyClaimed++;
+                }
+              }
+            }
+          }
+        }
+
+        addFloatText(player.x, player.y - 0.55, `点亮3×3 (+${newlyClaimed}领地)`, player.color);
+        checkVictory();
+        return true;
+      }
+
+      function checkVictory() {
+        if (game.litFloorCount >= game.totalFloorCount && !game.finished) {
+          game.finished = true;
+          const p1 = game.players[0];
+          const p2 = game.players[1];
+          const titleEl = document.getElementById("winnerTitle");
+          const summaryEl = document.getElementById("winnerSummary");
+          const detailEl = document.getElementById("winnerDetails");
+
+          if (p1.territoryCount > p2.territoryCount) {
+            titleEl.textContent = "玩家一 (蓝方) 获胜！";
+            titleEl.style.color = "#38bdf8";
+          } else if (p2.territoryCount > p1.territoryCount) {
+            titleEl.textContent = "玩家二 (红方) 获胜！";
+            titleEl.style.color = "#fb7185";
+          } else {
+            titleEl.textContent = "平局！光明重临大地！";
+            titleEl.style.color = "#fbbf24";
+          }
+
+          const p1Pct = ((p1.territoryCount / game.totalFloorCount) * 100).toFixed(1);
+          const p2Pct = ((p2.territoryCount / game.totalFloorCount) * 100).toFixed(1);
+          summaryEl.textContent = `全图 ${game.totalFloorCount} 格可通行区域已 100% 点亮！`;
+          detailEl.textContent = `蓝方占领 ${p1.territoryCount} 格 (${p1Pct}%)  |  红方占领 ${p2.territoryCount} 格 (${p2Pct}%)`;
+          document.getElementById("victoryModal").classList.add("show");
+        }
+      }
+
+      function update(dt) {
+        if (!game || game.finished) {
+          justPressed.clear();
+          return;
+        }
+
+        game.time += dt;
+        const { map, players, monsters, tasks } = game;
+
+        // 1. 玩家移动与任务互动
+        for (const p of players) {
+          if (p.stunTimer > 0) p.stunTimer = Math.max(0, p.stunTimer - dt);
+          if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+
+          const isStunned = p.stunTimer > 0;
+          let mx = 0;
+          let my = 0;
+          if (!isStunned) {
+            if (keysDown.has(p.controls.up)) my -= 1;
+            if (keysDown.has(p.controls.down)) my += 1;
+            if (keysDown.has(p.controls.left)) mx -= 1;
+            if (keysDown.has(p.controls.right)) mx += 1;
+          }
+
+          p.moving = mx !== 0 || my !== 0;
+          if (p.moving) {
+            const len = Math.hypot(mx, my);
+            const carryMult = p.carryingTaskId ? 0.78 : 1.0;
+            const step = p.speed * carryMult * dt;
+            moveCircleWithSlide(p, (mx / len) * step, (my / len) * step);
+
+            p.torchRadius += (map.difficulty.torchMoveRadius - p.torchRadius) * Math.min(1, dt * 8);
+            if (
+              p.echoLights.length === 0 ||
+              Math.hypot(p.x - p.echoLights[p.echoLights.length - 1].x, p.y - p.echoLights[p.echoLights.length - 1].y) > 0.75
+            ) {
+              p.echoLights.push({
+                x: p.x,
+                y: p.y,
+                radius: map.difficulty.torchMoveRadius * 0.72,
+                life: 0.75,
+                maxLife: 0.75
+              });
+            }
+          } else {
+            p.torchRadius += (map.difficulty.torchIdleRadius - p.torchRadius) * Math.min(1, dt * 4.2);
+          }
+
+          for (let i = p.echoLights.length - 1; i >= 0; i--) {
+            p.echoLights[i].life -= dt;
+            if (p.echoLights[i].life <= 0) p.echoLights.splice(i, 1);
+          }
+
+          const placePressed = !isStunned && p.controls.place.some((c) => justPressed.has(c));
+          const actionPressed = !isStunned && p.controls.action.some((c) => justPressed.has(c));
+
+          p.prompt = "";
+          p.statusText = isStunned
+            ? `僵直中 (${p.stunTimer.toFixed(1)}s)`
+            : p.carryingTaskId
+            ? "搬运晶石中"
+            : "探索中";
+
+          if (isStunned) {
+            p.prompt = `僵直 ${p.stunTimer.toFixed(1)}s`;
+            continue;
+          }
+
+          let interactedTask = false;
+          for (const task of tasks) {
+            if (task.completed) continue;
+            const distToOrigin = Math.hypot(p.x - (task.x + 0.5), p.y - (task.y + 0.5));
+
+            if (task.type === "ALTAR") {
+              if (distToOrigin < 0.74) {
+                p.prompt = `祈祷充能 ${Math.floor((task.progress / task.duration) * 100)}%`;
+                p.statusText = "祭坛祈祷中";
+                task.progress += dt;
+                if (task.progress >= task.duration) completeTask(task, p);
+              }
+            } else if (task.type === "SHATTER") {
+              if (distToOrigin < 0.86) {
+                p.prompt = `连按互动破封 (${task.hits}/${task.targetHits})`;
+                if (actionPressed && !interactedTask) {
+                  interactedTask = true;
+                  task.hits++;
+                  addFloatText(task.x + 0.5, task.y + 0.2, `${task.hits}/${task.targetHits}`, task.meta.color);
+                  if (task.hits >= task.targetHits) completeTask(task, p);
+                }
+              }
+            } else if (task.type === "WISP") {
+              if (!task.activated && distToOrigin < 0.8) {
+                task.activated = true;
+                task.ownerId = p.id;
+                addFloatText(p.x, p.y - 0.55, "光灵已显形!", task.meta.color);
+              }
+              if (task.activated) {
+                let remaining = 0;
+                for (const w of task.wisps) {
+                  if (!w.collected) {
+                    if (Math.hypot(p.x - (w.x + 0.5), p.y - (w.y + 0.5)) < 0.68) {
+                      w.collected = true;
+                      addFloatText(w.x + 0.5, w.y + 0.3, "收集光灵!", task.meta.color);
+                    } else {
+                      remaining++;
+                    }
+                  }
+                }
+                if (remaining === 0) completeTask(task, p);
+              }
+            } else if (task.type === "RELAY") {
+              if (!task.activated && distToOrigin < 0.76) {
+                task.activated = true;
+                task.ownerId = p.id;
+                task.timer = task.maxTime;
+                addFloatText(p.x, p.y - 0.55, "接力开始!快跑向终点!", task.meta.color);
+              } else if (task.activated && task.ownerId === p.id) {
+                const distTarget = Math.hypot(p.x - (task.targetX + 0.5), p.y - (task.targetY + 0.5));
+                p.prompt = `接力剩余 ${task.timer.toFixed(1)}s`;
+                if (distTarget < 0.76) completeTask(task, p);
+              }
+            } else if (task.type === "CARRY") {
+              if (!task.carriedBy && !p.carryingTaskId && distToOrigin < 0.76) {
+                task.carriedBy = p.id;
+                p.carryingTaskId = task.id;
+                addFloatText(p.x, p.y - 0.55, "搬起晶石!送往底座", task.meta.color);
+              } else if (task.carriedBy === p.id) {
+                const distSocket = Math.hypot(p.x - (task.socketX + 0.5), p.y - (task.socketY + 0.5));
+                p.prompt = "搬运晶石前往底座";
+                if (distSocket < 0.76) completeTask(task, p);
+              }
+            } else if (task.type === "PULSE") {
+              if (distToOrigin < 0.86) {
+                p.prompt = `绿区按互动同步 (${task.hits}/${task.targetHits})`;
+                if (actionPressed && !interactedTask) {
+                  interactedTask = true;
+                  const ringNorm = (Math.sin(task.phase) + 1) / 2;
+                  if (ringNorm >= 0.35 && ringNorm <= 0.68) {
+                    task.hits++;
+                    addFloatText(task.x + 0.5, task.y + 0.2, "同步成功!", "#4ade80");
+                    if (task.hits >= task.targetHits) completeTask(task, p);
+                  } else {
+                    addFloatText(task.x + 0.5, task.y + 0.2, "时机偏差!", "#fb7185");
+                  }
+                }
+              }
+            }
+          }
+
+          if (placePressed || (actionPressed && !interactedTask)) {
+            tryPlaceTerritory(p);
+          } else if (!p.prompt && p.shards > 0) {
+            p.prompt = "按互动键点亮3×3";
+          }
+        }
+
+        // 2. 任务计时更新与暗区补给
+        for (const task of tasks) {
+          if (task.completed) continue;
+          if (task.type === "PULSE") {
+            task.phase += task.speed * dt;
+          } else if (task.type === "RELAY" && task.activated) {
+            task.timer -= dt;
+            if (task.timer <= 0) {
+              task.activated = false;
+              task.ownerId = null;
+              task.timer = 0;
+              addFloatText(task.x + 0.5, task.y + 0.3, "接力超时重置", "#fb7185");
+            }
+          } else if (task.type === "ALTAR") {
+            const occupied = players.some(
+              (p) => p.stunTimer <= 0 && Math.hypot(p.x - (task.x + 0.5), p.y - (task.y + 0.5)) < 0.74
+            );
+            if (!occupied && task.progress > 0) {
+              task.progress = Math.max(0, task.progress - dt * 0.6);
+            }
+          }
+        }
+
+        game.tasks = tasks.filter((t) => !t.completed);
+        game.taskRespawnTimer += dt;
+        if (game.tasks.length < Math.max(6, Math.floor(map.difficulty.initialTasks * 0.7)) && game.taskRespawnTimer > 1.8) {
+          game.taskRespawnTimer = 0;
+          spawnTasks(map, game.tasks, game.litTiles, map.difficulty.initialTasks, false);
+        }
+
+        // 3. 怪物 AI 与碰撞（撞击玩家后怪物消失，玩家僵直3秒）
+        for (let i = monsters.length - 1; i >= 0; i--) {
+          const m = monsters[i];
+          m.wanderTimer -= dt;
+
+          let targetPlayer = null;
+          let minD = 4.6;
+          for (const p of players) {
+            if (p.invulnTimer > 0) continue;
+            const d = Math.hypot(p.x - m.x, p.y - m.y);
+            const detectRange = p.moving ? 4.8 : 2.3;
+            if (d < detectRange && d < minD) {
+              minD = d;
+              targetPlayer = p;
+            }
+          }
+
+          if (targetPlayer) {
+            const angle = Math.atan2(targetPlayer.y - m.y, targetPlayer.x - m.x);
+            m.vx = Math.cos(angle);
+            m.vy = Math.sin(angle);
+          } else if (m.wanderTimer <= 0) {
+            m.wanderTimer = map.rng.float(1.0, 2.5);
+            const angle = map.rng.float(0, Math.PI * 2);
+            m.vx = Math.cos(angle);
+            m.vy = Math.sin(angle);
+          }
+
+          const mgx = Math.max(0, Math.min(map.cols - 1, Math.floor(m.x)));
+          const mgy = Math.max(0, Math.min(map.rows - 1, Math.floor(m.y)));
+          const sanctuaryMult = game.litTiles[mgy][mgx] ? 0.68 : 1.0;
+
+          const prevX = m.x;
+          const prevY = m.y;
+          moveCircleWithSlide(m, m.vx * m.baseSpeed * sanctuaryMult * dt, m.vy * m.baseSpeed * sanctuaryMult * dt);
+          if (Math.hypot(m.x - prevX, m.y - prevY) < 0.001) m.wanderTimer = 0;
+
+          let hitPlayer = null;
+          for (const p of players) {
+            if (p.invulnTimer > 0) continue;
+            if (Math.hypot(p.x - m.x, p.y - m.y) < p.radius + m.radius) {
+              hitPlayer = p;
+              break;
+            }
+          }
+
+          if (hitPlayer) {
+            // 玩家僵直3秒，额外0.6秒唤醒保护
+            hitPlayer.stunTimer = 3.0;
+            hitPlayer.invulnTimer = 3.6;
+
+            // 怪物消散粒子与提示
+            spawnBurstParticles(m.x, m.y, "#ff2e55", 16);
+            addFloatText(m.x, m.y - 0.35, "怪物消散!", "#ff6b8b");
+            addFloatText(hitPlayer.x, hitPlayer.y - 0.65, "受到惊吓! 僵直3秒!", "#fde047");
+
+            // 若正在搬运晶石，晶石归位
+            if (hitPlayer.carryingTaskId) {
+              const carried = game.tasks.find((t) => t.id === hitPlayer.carryingTaskId);
+              if (carried) carried.carriedBy = null;
+              hitPlayer.carryingTaskId = null;
+              addFloatText(hitPlayer.x, hitPlayer.y - 0.95, "晶石掉落归位!", "#34d399");
+            }
+
+            // 移除该怪物
+            monsters.splice(i, 1);
+          }
+        }
+
+        // 4. 更新粒子与飘字
+        for (let i = game.particles.length - 1; i >= 0; i--) {
+          const pt = game.particles[i];
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          pt.life -= dt;
+          if (pt.life <= 0) game.particles.splice(i, 1);
+        }
+
+        for (let i = game.floats.length - 1; i >= 0; i--) {
+          game.floats[i].life -= dt;
+          game.floats[i].y -= dt * 0.72;
+          if (game.floats[i].life <= 0) game.floats.splice(i, 1);
+        }
+
+        justPressed.clear();
+        updateHUD();
+      }
+
+      /* ========================================================================
+       * 6. 高对比度渲染系统 (地形 + 领地 + 任务 + 怪物 + 自定义头像 + 光照)
+       * ======================================================================== */
+      function render() {
+        if (!game) return;
+        const { map, tileSize, territory, litTiles, players, monsters, tasks, floats, particles } = game;
+        const ts = tileSize;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // 1. 高对比度地板与墙壁渲染
+        for (let y = 0; y < map.rows; y++) {
+          for (let x = 0; x < map.cols; x++) {
+            const px = x * ts;
+            const py = y * ts;
+
+            if (map.grid[y][x] === TILE.WALL) {
+              // 墙壁：深黑曜石块 + 亮石青立体顶盖 + 砌块斜纹，与浅色道路强烈对比
+              ctx.fillStyle = "#080b12";
+              ctx.fillRect(px, py, ts, ts);
+
+              ctx.fillStyle = "#161f33";
+              ctx.fillRect(px + 2, py + 2, ts - 4, ts - 5);
+
+              // 顶部亮高光棱边
+              ctx.fillStyle = "#7c93bd";
+              ctx.fillRect(px + 1, py + 1, ts - 2, 3);
+
+              // 砌块斜线纹理
+              ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.moveTo(px + 4, py + ts - 4);
+              ctx.lineTo(px + ts - 4, py + 5);
+              ctx.stroke();
+
+              ctx.strokeStyle = "#475569";
+              ctx.strokeRect(px + 0.5, py + 0.5, ts - 1, ts - 1);
+            } else {
+              // 道路：明亮冷灰蓝石板 + 清晰砖缝
+              ctx.fillStyle = "#364460";
+              ctx.fillRect(px, py, ts, ts);
+
+              ctx.fillStyle = "#3e4e6e";
+              ctx.fillRect(px + 2, py + 2, ts - 4, ts - 4);
+
+              ctx.strokeStyle = "rgba(15, 23, 42, 0.55)";
+              ctx.lineWidth = 1;
+              ctx.strokeRect(px + 0.5, py + 0.5, ts - 1, ts - 1);
+
+              const owner = territory[y][x];
+              if (owner === 1) {
+                ctx.fillStyle = "rgba(56, 189, 248, 0.42)";
+                ctx.fillRect(px + 1, py + 1, ts - 2, ts - 2);
+                ctx.strokeStyle = "rgba(125, 211, 252, 0.65)";
+                ctx.strokeRect(px + 1.5, py + 1.5, ts - 3, ts - 3);
+              } else if (owner === 2) {
+                ctx.fillStyle = "rgba(251, 113, 133, 0.42)";
+                ctx.fillRect(px + 1, py + 1, ts - 2, ts - 2);
+                ctx.strokeStyle = "rgba(253, 164, 175, 0.65)";
+                ctx.strokeRect(px + 1.5, py + 1.5, ts - 3, ts - 3);
+              }
+            }
+          }
+        }
+
+        // 2. 绘制局部任务（加设深色圆盘底衬，确保在任何地板上都清晰锐利）
+        for (const task of tasks) {
+          const cx = (task.x + 0.5) * ts;
+          const cy = (task.y + 0.5) * ts;
+          const color = task.meta.color;
+
+          ctx.save();
+          ctx.fillStyle = "rgba(9, 13, 24, 0.72)";
+          ctx.beginPath();
+          ctx.arc(cx, cy, ts * 0.4, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (task.type === "ALTAR") {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(cx, cy, ts * 0.34, 0, Math.PI * 2);
+            ctx.stroke();
+            if (task.progress > 0) {
+              ctx.strokeStyle = "#ffffff";
+              ctx.lineWidth = 4;
+              ctx.beginPath();
+              ctx.arc(cx, cy, ts * 0.34, -Math.PI / 2, -Math.PI / 2 + (task.progress / task.duration) * Math.PI * 2);
+              ctx.stroke();
+            }
+          } else if (task.type === "SHATTER") {
+            ctx.fillStyle = "rgba(251, 191, 36, 0.28)";
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2.5;
+            ctx.fillRect(cx - ts * 0.28, cy - ts * 0.28, ts * 0.56, ts * 0.56);
+            ctx.strokeRect(cx - ts * 0.28, cy - ts * 0.28, ts * 0.56, ts * 0.56);
+            ctx.fillStyle = "#ffffff";
+            ctx.font = `bold ${Math.max(11, ts * 0.32)}px sans-serif`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(`${task.targetHits - task.hits}`, cx, cy);
+          } else if (task.type === "WISP") {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - ts * 0.28);
+            ctx.lineTo(cx + ts * 0.26, cy);
+            ctx.lineTo(cx, cy + ts * 0.28);
+            ctx.lineTo(cx - ts * 0.26, cy);
+            ctx.closePath();
+            ctx.stroke();
+
+            if (task.activated) {
+              for (const w of task.wisps) {
+                if (!w.collected) {
+                  const wx = (w.x + 0.5) * ts;
+                  const wy = (w.y + 0.5) * ts + Math.sin(game.time * 5 + w.x) * 3;
+                  ctx.fillStyle = "#a5f3fc";
+                  ctx.strokeStyle = "#0891b2";
+                  ctx.lineWidth = 2;
+                  ctx.beginPath();
+                  ctx.arc(wx, wy, ts * 0.17, 0, Math.PI * 2);
+                  ctx.fill();
+                  ctx.stroke();
+                }
+              }
+            }
+          } else if (task.type === "RELAY") {
+            ctx.fillStyle = task.activated ? "#fef08a" : color;
+            ctx.beginPath();
+            ctx.arc(cx, cy, ts * 0.24, 0, Math.PI * 2);
+            ctx.fill();
+
+            const tx = (task.targetX + 0.5) * ts;
+            const ty = (task.targetY + 0.5) * ts;
+            if (task.activated) {
+              ctx.setLineDash([5, 4]);
+              ctx.strokeStyle = "#fde047";
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.moveTo(cx, cy);
+              ctx.lineTo(tx, ty);
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
+            ctx.fillStyle = "rgba(9, 13, 24, 0.72)";
+            ctx.fillRect(tx - ts * 0.27, ty - ts * 0.27, ts * 0.54, ts * 0.54);
+            ctx.strokeStyle = "#fde047";
+            ctx.lineWidth = 2.5;
+            ctx.strokeRect(tx - ts * 0.27, ty - ts * 0.27, ts * 0.54, ts * 0.54);
+          } else if (task.type === "CARRY") {
+            const sx = (task.socketX + 0.5) * ts;
+            const sy = (task.socketY + 0.5) * ts;
+            ctx.fillStyle = "rgba(9, 13, 24, 0.72)";
+            ctx.beginPath();
+            ctx.arc(sx, sy, ts * 0.34, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(sx, sy, ts * 0.28, 0, Math.PI * 2);
+            ctx.stroke();
+
+            if (!task.carriedBy) {
+              ctx.fillStyle = "#34d399";
+              ctx.strokeStyle = "#ecfdf5";
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.moveTo(cx, cy - ts * 0.26);
+              ctx.lineTo(cx + ts * 0.21, cy);
+              ctx.lineTo(cx, cy + ts * 0.26);
+              ctx.lineTo(cx - ts * 0.21, cy);
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+            }
+          } else if (task.type === "PULSE") {
+            const ringNorm = (Math.sin(task.phase) + 1) / 2;
+            const inGreen = ringNorm >= 0.35 && ringNorm <= 0.68;
+            ctx.strokeStyle = "rgba(74, 222, 128, 0.6)";
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(cx, cy, ts * 0.25, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.strokeStyle = inGreen ? "#4ade80" : color;
+            ctx.lineWidth = 2.8;
+            ctx.beginPath();
+            ctx.arc(cx, cy, ts * (0.1 + ringNorm * 0.31), 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // 3. 绘制高对比度怪物
+        for (const m of monsters) {
+          const mx = m.x * ts;
+          const my = m.y * ts;
+          ctx.fillStyle = "#ff2e55";
+          ctx.beginPath();
+          ctx.arc(mx, my, m.radius * ts, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#ffe4e6";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          ctx.fillStyle = "#fef08a";
+          ctx.beginPath();
+          ctx.arc(mx - ts * 0.09, my - ts * 0.05, ts * 0.06, 0, Math.PI * 2);
+          ctx.arc(mx + ts * 0.09, my - ts * 0.05, ts * 0.06, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 4. 绘制消散粒子
+        for (const pt of particles) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+          ctx.fillStyle = pt.color;
+          ctx.beginPath();
+          ctx.arc(pt.x * ts, pt.y * ts, ts * 0.1, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // 5. 绘制玩家（支持圆形自定义头像 + 僵直警示圈 + 火把）
+        for (const p of players) {
+          // 仅在僵直结束后的短暂无敌缓冲期闪烁
+          if (p.stunTimer <= 0 && p.invulnTimer > 0 && Math.floor(game.time * 16) % 2 === 0) continue;
+
+          const px = p.x * ts;
+          const py = p.y * ts;
+          const pr = p.radius * ts;
+
+          const customImg = avatars[p.id].img;
+          if (customImg) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(px, py, pr, 0, Math.PI * 2);
+            ctx.clip();
+            ctx.drawImage(customImg, px - pr, py - pr, pr * 2, pr * 2);
+            ctx.restore();
+          } else {
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(px, py, pr, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // 高对比阵营轮廓框
+          ctx.strokeStyle = p.stunTimer > 0 ? "#fde047" : p.color;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(px, py, pr, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(px, py, pr + 1.5, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // 僵直3秒倒计时外环
+          if (p.stunTimer > 0) {
+            const ratio = p.stunTimer / 3.0;
+            ctx.strokeStyle = "#fde047";
+            ctx.lineWidth = 3.5;
+            ctx.beginPath();
+            ctx.arc(px, py, pr + 6, -Math.PI / 2, -Math.PI / 2 + ratio * Math.PI * 2);
+            ctx.stroke();
+          }
+
+          // 火把火焰
+          const flicker = Math.sin(game.time * 18 + p.id) * 1.6;
+          ctx.fillStyle = p.moving ? "#fef08a" : "#fb923c";
+          ctx.beginPath();
+          ctx.arc(px + ts * 0.24, py - ts * 0.24, ts * (p.moving ? 0.12 : 0.075) + flicker * 0.22, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (p.carryingTaskId) {
+            ctx.fillStyle = "#34d399";
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(px, py - ts * 0.42, ts * 0.12, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+
+        // 6. 战争迷雾与火把光照合成
+        lightCtx.globalCompositeOperation = "source-over";
+        lightCtx.fillStyle = "rgba(2, 4, 9, 0.96)";
+        lightCtx.fillRect(0, 0, lightCanvas.width, lightCanvas.height);
+        lightCtx.globalCompositeOperation = "destination-out";
+
+        for (let y = 0; y < map.rows; y++) {
+          for (let x = 0; x < map.cols; x++) {
+            if (litTiles[y][x]) {
+              const cx = (x + 0.5) * ts;
+              const cy = (y + 0.5) * ts;
+              const grad = lightCtx.createRadialGradient(cx, cy, ts * 0.3, cx, cy, ts * 0.98);
+              grad.addColorStop(0, "rgba(0,0,0,1)");
+              grad.addColorStop(0.75, "rgba(0,0,0,0.96)");
+              grad.addColorStop(1, "rgba(0,0,0,0)");
+              lightCtx.fillStyle = grad;
+              lightCtx.beginPath();
+              lightCtx.arc(cx, cy, ts * 0.98, 0, Math.PI * 2);
+              lightCtx.fill();
+            }
+          }
+        }
+
+        for (const p of players) {
+          for (const echo of p.echoLights) {
+            const alpha = (echo.life / echo.maxLife) * 0.72;
+            const ex = echo.x * ts;
+            const ey = echo.y * ts;
+            const er = echo.radius * ts;
+            const grad = lightCtx.createRadialGradient(ex, ey, 0, ex, ey, er);
+            grad.addColorStop(0, `rgba(0,0,0,${alpha})`);
+            grad.addColorStop(1, "rgba(0,0,0,0)");
+            lightCtx.fillStyle = grad;
+            lightCtx.beginPath();
+            lightCtx.arc(ex, ey, er, 0, Math.PI * 2);
+            lightCtx.fill();
+          }
+
+          const px = p.x * ts;
+          const py = p.y * ts;
+          const flickerR = (p.torchRadius + Math.sin(game.time * 16 + p.id * 3) * 0.08) * ts;
+          const grad = lightCtx.createRadialGradient(px, py, ts * 0.4, px, py, flickerR);
+          grad.addColorStop(0, "rgba(0,0,0,1)");
+          grad.addColorStop(0.65, "rgba(0,0,0,0.95)");
+          grad.addColorStop(1, "rgba(0,0,0,0)");
+          lightCtx.fillStyle = grad;
+          lightCtx.beginPath();
+          lightCtx.arc(px, py, flickerR, 0, Math.PI * 2);
+          lightCtx.fill();
+        }
+
+        for (const task of tasks) {
+          if (task.type === "WISP" && task.activated) {
+            for (const w of task.wisps) {
+              if (!w.collected) {
+                const wx = (w.x + 0.5) * ts;
+                const wy = (w.y + 0.5) * ts;
+                const grad = lightCtx.createRadialGradient(wx, wy, 0, wx, wy, ts * 1.15);
+                grad.addColorStop(0, "rgba(0,0,0,0.88)");
+                grad.addColorStop(1, "rgba(0,0,0,0)");
+                lightCtx.fillStyle = grad;
+                lightCtx.beginPath();
+                lightCtx.arc(wx, wy, ts * 1.15, 0, Math.PI * 2);
+                lightCtx.fill();
+              }
+            }
+          } else if (task.type === "RELAY" && task.activated) {
+            const tx = (task.targetX + 0.5) * ts;
+            const ty = (task.targetY + 0.5) * ts;
+            const grad = lightCtx.createRadialGradient(tx, ty, 0, tx, ty, ts * 1.25);
+            grad.addColorStop(0, "rgba(0,0,0,0.9)");
+            grad.addColorStop(1, "rgba(0,0,0,0)");
+            lightCtx.fillStyle = grad;
+            lightCtx.beginPath();
+            lightCtx.arc(tx, ty, ts * 1.25, 0, Math.PI * 2);
+            lightCtx.fill();
+          }
+        }
+
+        ctx.drawImage(lightCanvas, 0, 0);
+
+        // 7. 黑暗遮罩之上绘制提示标签与飘字
+        for (const p of players) {
+          if (p.prompt) {
+            const px = p.x * ts;
+            const py = p.y * ts;
+            ctx.font = "bold 11px sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillStyle = "rgba(9, 13, 24, 0.9)";
+            const w = ctx.measureText(p.prompt).width + 12;
+            ctx.fillRect(px - w / 2, py - ts * 0.9, w, 17);
+            ctx.strokeStyle = p.stunTimer > 0 ? "#fde047" : p.color;
+            ctx.lineWidth = 1;
+            ctx.strokeRect(px - w / 2, py - ts * 0.9, w, 17);
+            ctx.fillStyle = p.stunTimer > 0 ? "#fde047" : "#f8fafc";
+            ctx.fillText(p.prompt, px, py - ts * 0.9 + 12.5);
+          }
+        }
+
+        for (const f of floats) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, f.life / f.maxLife);
+          ctx.font = "bold 13px sans-serif";
+          ctx.textAlign = "center";
+          ctx.strokeStyle = "rgba(0,0,0,0.85)";
+          ctx.lineWidth = 3;
+          ctx.strokeText(f.text, f.x * ts, f.y * ts);
+          ctx.fillStyle = f.color;
+          ctx.fillText(f.text, f.x * ts, f.y * ts);
+          ctx.restore();
+        }
+      }
+
+      function updateHUD() {
+        if (!game) return;
+        const p1 = game.players[0];
+        const p2 = game.players[1];
+        const total = game.totalFloorCount || 1;
+
+        const p1Pct = ((p1.territoryCount / total) * 100).toFixed(1);
+        const p2Pct = ((p2.territoryCount / total) * 100).toFixed(1);
+        const litPct = ((game.litFloorCount / total) * 100).toFixed(1);
+
+        document.getElementById("p1Shards").textContent = p1.shards;
+        document.getElementById("p1Territory").textContent = p1.territoryCount;
+        document.getElementById("p1Pct").textContent = `${p1Pct}%`;
+        const p1Status = document.getElementById("p1Status");
+        p1Status.textContent = p1.statusText;
+        p1Status.style.color = p1.stunTimer > 0 ? "#fde047" : "#cbd5e1";
+
+        document.getElementById("p2Shards").textContent = p2.shards;
+        document.getElementById("p2Territory").textContent = p2.territoryCount;
+        document.getElementById("p2Pct").textContent = `${p2Pct}%`;
+        const p2Status = document.getElementById("p2Status");
+        p2Status.textContent = p2.statusText;
+        p2Status.style.color = p2.stunTimer > 0 ? "#fde047" : "#cbd5e1";
+
+        document.getElementById("lblP1Bar").textContent = `蓝 ${p1Pct}%`;
+        document.getElementById("lblP2Bar").textContent = `红 ${p2Pct}%`;
+        document.getElementById("lblLitTotal").textContent = `全图点亮: ${game.litFloorCount} / ${total} (${litPct}%)`;
+
+        document.getElementById("barP1").style.width = `${p1Pct}%`;
+        document.getElementById("barP2").style.width = `${p2Pct}%`;
+      }
+
+      /* ========================================================================
+       * 7. 启动与主循环
+       * ======================================================================== */
+      function loop(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        update(dt);
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      function generateTimestampSeed() {
+        return `T${Date.now()}`;
+      }
+
+      document.getElementById("btnNextLevel").addEventListener("click", () => {
+        createGame(generateTimestampSeed());
+      });
+
+      document.getElementById("btnLoadSeed").addEventListener("click", () => {
+        const val = document.getElementById("seedInput").value.trim();
+        createGame(val || generateTimestampSeed());
+      });
+
+      document.getElementById("btnReplaySeed").addEventListener("click", () => {
+        createGame(game.map.seedStr);
+      });
+
+      document.getElementById("btnModalNext").addEventListener("click", () => {
+        createGame(generateTimestampSeed());
+      });
+
+      initAvatars();
+      createGame(generateTimestampSeed());
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
